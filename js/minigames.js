@@ -19,7 +19,7 @@ export const MINIGAME_LIST = [
   {
     id: 'tsum',
     emoji: '🐾',
-    name: 'つむつむ',
+    name: 'ツムツム',
     desc: '3匹のツムを3個以上なぞって消そう！6個でボム出現',
   },
   {
@@ -98,7 +98,7 @@ export class MinigameManager {
     return false;
   }
 
-  start(gameId) {
+  start(gameId, w = 360, h = 360) {
     this.active = true;
     this.gameId = gameId;
     this.score = 0;
@@ -124,7 +124,7 @@ export class MinigameManager {
         combo: 0,
         nextId: 1,
       };
-      this.refillTsums(320, 320);
+      this.refillTsums(w, h);
     } else if (gameId === 'jigsaw') {
       this.timeLeft = 90;
       this.jigsaw = {
@@ -240,19 +240,20 @@ export class MinigameManager {
     this.spawnTetrisPiece();
   }
 
-  /* ==================== 2. つむつむ ==================== */
+  /* ==================== 2. ツムツム ==================== */
   refillTsums(w, h) {
     const ts = this.tsum;
-    const r = Math.max(18, Math.min(24, Math.floor(Math.min(w, h) / 13.5)));
+    const r = Math.max(20, Math.min(26, Math.floor(Math.min(w, h) / 13)));
+    const targetCount = Math.max(26, Math.min(44, Math.floor((w * (h - 36)) / (r * r * 5.6))));
     const nonBombs = ts.items.filter((i) => !i.isBomb).length;
-    for (let i = 0; i < 34 - nonBombs; i++) {
+    for (let i = 0; i < targetCount - nonBombs; i++) {
       ts.items.push({
         id: ts.nextId++,
         type: Math.floor(Math.random() * TSUM_META.length),
         isBomb: false,
         x: r + 8 + Math.random() * Math.max(40, w - (r + 8) * 2),
-        y: -r - Math.random() * 120,
-        vx: (Math.random() - 0.5) * 1.2,
+        y: -r - Math.random() * 140,
+        vx: (Math.random() - 0.5) * 1.0,
         vy: 0,
         r,
       });
@@ -261,30 +262,51 @@ export class MinigameManager {
 
   updateTsum(dt, w, h) {
     const items = this.tsum.items;
+    const topWall = 36;
+    const chainIds = new Set(this.tsum.chain.map((c) => c.id));
+
     for (const t of items) {
-      t.vy += 0.48;
-      t.vx *= 0.98; t.vy *= 0.98;
-      t.x += t.vx; t.y += t.vy;
-      if (t.x < t.r + 4) { t.x = t.r + 4; t.vx = Math.abs(t.vx) * 0.3; }
-      if (t.x > w - t.r - 4) { t.x = w - t.r - 4; t.vx = -Math.abs(t.vx) * 0.3; }
-      if (t.y > h - t.r - 4) { t.y = h - t.r - 4; t.vy = -Math.abs(t.vy) * 0.15; t.vx *= 0.85; }
+      if (chainIds.has(t.id)) {
+        // なぞり中のツムが暴れて離れないよう安定させる
+        t.vx *= 0.2;
+        t.vy *= 0.2;
+      } else {
+        t.vy += 0.45;
+        t.vx *= 0.96;
+        t.vy *= 0.96;
+        t.x += t.vx;
+        t.y += t.vy;
+      }
+      if (t.x < t.r + 4) { t.x = t.r + 4; t.vx = Math.abs(t.vx) * 0.25; }
+      if (t.x > w - t.r - 4) { t.x = w - t.r - 4; t.vx = -Math.abs(t.vx) * 0.25; }
+      if (t.y > h - t.r - 4) { t.y = h - t.r - 4; t.vy = -Math.abs(t.vy) * 0.12; t.vx *= 0.82; }
     }
-    for (let it = 0; it < 3; it++) {
+    for (let it = 0; it < 4; it++) {
       for (let i = 0; i < items.length; i++) {
         for (let j = i + 1; j < items.length; j++) {
           const a = items[i], b = items[j];
           const dx = b.x - a.x, dy = b.y - a.y;
-          const minD = a.r + b.r - 1;
+          const minD = a.r + b.r;
           const d2 = dx * dx + dy * dy;
           if (d2 < minD * minD && d2 > 0.001) {
             const d = Math.sqrt(d2);
-            const ov = (minD - d) * 0.52;
+            const ov = (minD - d) * 0.5;
             const nx = dx / d, ny = dy / d;
             a.x -= nx * ov; a.y -= ny * ov;
             b.x += nx * ov; b.y += ny * ov;
+            if (a.y > h - a.r - 4) a.y = h - a.r - 4;
+            if (b.y > h - b.r - 4) b.y = h - b.r - 4;
+            if (a.x < a.r + 4) a.x = a.r + 4;
+            if (b.x < b.r + 4) b.x = b.r + 4;
+            if (a.x > w - a.r - 4) a.x = w - a.r - 4;
+            if (b.x > w - b.r - 4) b.x = w - b.r - 4;
           }
         }
       }
+    }
+    // 画面外に大きくはみ出さないようガード
+    for (const t of items) {
+      if (t.y < topWall && t.vy < 0) t.vy = 0;
     }
   }
 
@@ -426,7 +448,7 @@ export class MinigameManager {
         tamaSound.beep();
         return;
       }
-      if (hit.type === last.type && !this.tsum.chain.some((c) => c.id === hit.id) && Math.hypot(hit.x - last.x, hit.y - last.y) <= hit.r * 2.9) {
+      if (hit.type === last.type && !this.tsum.chain.some((c) => c.id === hit.id) && Math.hypot(hit.x - last.x, hit.y - last.y) <= hit.r * 2.55) {
         this.tsum.chain.push(hit);
         tamaSound.beep();
       }

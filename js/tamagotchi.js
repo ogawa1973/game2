@@ -569,7 +569,7 @@ function openMinigameMenu() {
       document.getElementById('visitor-toast').classList.add('hidden');
       document.getElementById('minigame-hud').classList.remove('hidden');
       document.getElementById('tetris-pad').classList.toggle('hidden', g.id !== 'tetris');
-      minigame.start(g.id);
+      minigame.start(g.id, state.w, state.h);
       const tips = {
         tetris: '下のボタン・スワイプ・矢印キーで操作！ラインを消してコインゲット！',
         tsum: '同じツムを3個以上なぞって消そう！6個以上で🐾ボムが出現！',
@@ -1118,6 +1118,7 @@ canvas.addEventListener('pointerdown', (e) => {
   const ry = (e.clientY - rect.top) / rect.height;
 
   if (state.mode === 'minigame') {
+    canvas.setPointerCapture(e.pointerId);
     minigame.onPointerDown(rx, ry, state.w, state.h);
     return;
   }
@@ -1134,7 +1135,7 @@ canvas.addEventListener('pointerdown', (e) => {
 });
 
 canvas.addEventListener('pointermove', (e) => {
-  if (state.mode !== 'minigame' || e.buttons === 0) return;
+  if (state.mode !== 'minigame') return;
   const rect = canvas.getBoundingClientRect();
   minigame.onPointerMove((e.clientX - rect.left) / rect.width, (e.clientY - rect.top) / rect.height, state.w, state.h);
 });
