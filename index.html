@@ -55,13 +55,13 @@
         <!-- ミニゲーム用スペシャルアイテムバー（プレイ中のみ表示） -->
         <div id="mg-special-bar" class="mg-special-bar hidden"></div>
 
-        <!-- テトリス専用ミニ操作バー（テトリス中のみ表示） -->
+        <!-- テトリス専用ミニ操作バー（左・右・下・反時計回り・時計回り） -->
         <div id="tetris-pad" class="tetris-pad hidden">
-          <button type="button" class="tp-btn" data-tact="left">◀</button>
-          <button type="button" class="tp-btn" data-tact="down">▼</button>
-          <button type="button" class="tp-btn" data-tact="right">▶</button>
-          <button type="button" class="tp-btn accent" data-tact="drop">⏬</button>
-          <button type="button" class="tp-btn accent2" data-tact="rotate">↻</button>
+          <button type="button" class="tp-btn" data-tact="left" aria-label="左">◀</button>
+          <button type="button" class="tp-btn" data-tact="right" aria-label="右">▶</button>
+          <button type="button" class="tp-btn" data-tact="down" aria-label="下">▼</button>
+          <button type="button" class="tp-btn accent" data-tact="rotL" aria-label="反時計回り">↺</button>
+          <button type="button" class="tp-btn accent2" data-tact="rotR" aria-label="時計回り">↻</button>
         </div>
 
         <!-- 6つのお世話アイコン -->

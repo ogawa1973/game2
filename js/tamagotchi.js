@@ -593,9 +593,11 @@ function openMinigameMenu() {
       closeModal();
       state.mode = 'minigame';
       document.getElementById('visitor-toast').classList.add('hidden');
+      document.getElementById('care-icons').classList.add('hidden');
       document.getElementById('minigame-hud').classList.remove('hidden');
       document.getElementById('tetris-pad').classList.toggle('hidden', g.id !== 'tetris');
       document.getElementById('mg-special-bar').classList.remove('hidden');
+      resizeCanvas();
       minigame.start(g.id, state.w, state.h);
       renderMgSpecialBar();
       const tips = {
@@ -636,6 +638,8 @@ function finishMinigame({ score, isNewBest, aborted }) {
   document.getElementById('minigame-hud').classList.add('hidden');
   document.getElementById('tetris-pad').classList.add('hidden');
   document.getElementById('mg-special-bar').classList.add('hidden');
+  document.getElementById('care-icons').classList.remove('hidden');
+  resizeCanvas();
   if (aborted) {
     setMsg(isNewBest ? `🏆 ハイスコア更新（${score.toLocaleString()}点）！お部屋にもどったよ♪` : 'お部屋にもどったよ♪');
     return;
@@ -1203,10 +1207,37 @@ canvas.addEventListener('pointercancel', () => {
 });
 
 document.querySelectorAll('.tp-btn').forEach((btn) => {
+  const act = btn.dataset.tact;
+  const repeatable = act === 'left' || act === 'right' || act === 'down';
+  let timer = null;
+
+  const stopRepeat = () => {
+    if (timer) {
+      clearTimeout(timer);
+      timer = null;
+    }
+  };
+
   btn.addEventListener('pointerdown', (e) => {
     e.preventDefault();
-    minigame.tetrisAction(btn.dataset.tact);
+    stopRepeat();
+    minigame.tetrisAction(act);
+    if (!repeatable) return;
+
+    // 長押しで少しずつ加速しながら連続移動
+    let interval = act === 'down' ? 110 : 145;
+    const stepLoop = () => {
+      if (state.mode !== 'minigame') { stopRepeat(); return; }
+      minigame.tetrisAction(act);
+      interval = Math.max(38, Math.round(interval * 0.84));
+      timer = setTimeout(stepLoop, interval);
+    };
+    timer = setTimeout(stepLoop, 170);
   });
+
+  btn.addEventListener('pointerup', stopRepeat);
+  btn.addEventListener('pointerleave', stopRepeat);
+  btn.addEventListener('pointercancel', stopRepeat);
 });
 
 // 3匹ステータスカード（タップでメイン選択）

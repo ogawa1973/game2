@@ -297,9 +297,11 @@ export class MinigameManager {
     } else if (act === 'down') {
       if (!this.tetrisCollides(p.matrix, p.x, p.y + 1)) { p.y++; this.score += 1; }
       else this.lockTetrisPiece();
-    } else if (act === 'rotate') {
+    } else if (act === 'rotate' || act === 'rotR' || act === 'rotL') {
       const N = p.matrix.length;
-      const rot = Array.from({ length: N }, (_, r) => Array.from({ length: N }, (_, c) => p.matrix[N - 1 - c][r]));
+      const rot = act === 'rotL'
+        ? Array.from({ length: N }, (_, r) => Array.from({ length: N }, (_, c) => p.matrix[c][N - 1 - r]))
+        : Array.from({ length: N }, (_, r) => Array.from({ length: N }, (_, c) => p.matrix[N - 1 - c][r]));
       for (const kick of [0, -1, 1, -2, 2]) {
         if (!this.tetrisCollides(rot, p.x + kick, p.y)) {
           p.matrix = rot; p.x += kick; tamaSound.select(); return;
@@ -642,7 +644,8 @@ export class MinigameManager {
     if (code === 'ArrowLeft') this.tetrisAction('left');
     else if (code === 'ArrowRight') this.tetrisAction('right');
     else if (code === 'ArrowDown') this.tetrisAction('down');
-    else if (code === 'ArrowUp' || code === 'KeyZ') this.tetrisAction('rotate');
+    else if (code === 'ArrowUp' || code === 'KeyX') this.tetrisAction('rotR');
+    else if (code === 'KeyZ') this.tetrisAction('rotL');
     else if (code === 'Space') this.tetrisAction('drop');
   }
 
