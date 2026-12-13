@@ -270,6 +270,28 @@ html, body {
   cursor: pointer;
 }
 
+/* テトリス専用ミニ操作バー */
+.tetris-pad {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 5px;
+}
+
+.tp-btn {
+  padding: 9px 0;
+  border-radius: 10px;
+  border: 2px solid #cbd5e1;
+  background: #1e293b;
+  color: #fff;
+  font-size: 16px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.tp-btn.accent { background: #1d4ed8; border-color: #93c5fd; }
+.tp-btn.accent2 { background: #7c3aed; border-color: #d8b4fe; }
+.tp-btn:active { transform: scale(0.94); }
+
 /* メッセージ欄 */
 .lcd-msg {
   background: #fff;

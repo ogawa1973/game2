@@ -568,11 +568,12 @@ function openMinigameMenu() {
       state.mode = 'minigame';
       document.getElementById('visitor-toast').classList.add('hidden');
       document.getElementById('minigame-hud').classList.remove('hidden');
+      document.getElementById('tetris-pad').classList.toggle('hidden', g.id !== 'tetris');
       minigame.start(g.id);
       const tips = {
-        catch: '画面を左右になぞって（または←→キー）おやつキャッチ！連続でフィーバー！',
-        jump: '画面をタップ（またはSpace）で2段ジャンプ！🦋と🌺を集めよう！',
-        peek: 'クッションから出たわんこを素早くタップ！🌶️は触らないで！',
+        tetris: '下のボタン・スワイプ・矢印キーで操作！ラインを消してコインゲット！',
+        tsum: '同じツムを3個以上なぞって消そう！6個以上で🐾ボムが出現！',
+        jigsaw: 'ピースを2つタップして入れ替え！正しい位置は緑枠になるよ！',
       };
       setMsg(tips[g.id] || '');
     };
@@ -580,23 +581,24 @@ function openMinigameMenu() {
   }));
 }
 
-function finishMinigame({ score, maxCombo, isNewBest, aborted }) {
+function finishMinigame({ score, isNewBest, aborted }) {
   state.mode = 'room';
   document.getElementById('minigame-hud').classList.add('hidden');
+  document.getElementById('tetris-pad').classList.add('hidden');
   if (aborted) {
     setMsg('お部屋にもどったよ♪');
     return;
   }
-  const reward = Math.max(15, Math.round(score * 0.6));
+  const reward = Math.max(15, Math.round(score * 0.25));
   state.coins += reward;
   const pet = state.pets[state.selectedPet];
   pet.happy = Math.min(100, pet.happy + 28);
   pet.pose = 'happy';
   pet.poseTimer = 2.5;
-  gainBond(pet, Math.min(45, 14 + Math.floor(score / 25)));
+  gainBond(pet, Math.min(45, 16 + Math.floor(score / 80)));
   tamaSound.levelUp();
   const bestTag = isNewBest ? ' 🏆新記録!!' : '';
-  setMsg(`🎮 終了！スコア ${score}点（最大${maxCombo}コンボ${bestTag}）+🪙${reward} ゲット！`);
+  setMsg(`🎮 終了！スコア ${score}点${bestTag}（+🪙${reward} ゲット！）`);
   syncHUD();
   saveState();
 }
@@ -1134,7 +1136,21 @@ canvas.addEventListener('pointerdown', (e) => {
 canvas.addEventListener('pointermove', (e) => {
   if (state.mode !== 'minigame' || e.buttons === 0) return;
   const rect = canvas.getBoundingClientRect();
-  minigame.onPointerMove((e.clientX - rect.left) / rect.width);
+  minigame.onPointerMove((e.clientX - rect.left) / rect.width, (e.clientY - rect.top) / rect.height, state.w, state.h);
+});
+
+canvas.addEventListener('pointerup', () => {
+  if (state.mode === 'minigame') minigame.onPointerUp(state.w, state.h);
+});
+canvas.addEventListener('pointercancel', () => {
+  if (state.mode === 'minigame') minigame.onPointerUp(state.w, state.h);
+});
+
+document.querySelectorAll('.tp-btn').forEach((btn) => {
+  btn.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    minigame.tetrisAction(btn.dataset.tact);
+  });
 });
 
 // 3匹ステータスカード（タップでメイン選択）

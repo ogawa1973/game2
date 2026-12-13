@@ -1,70 +1,98 @@
 /**
- * てとらびふう ポケット - 本格ミニゲーム3種エンジン
- * 1. おやつキャッチ DX（コンボ・フィーバー・ライフ制・ゴールデンボーン）
- * 2. ちょうちょジャンプ（2段ジャンプ対応の横スクロールランアクション）
- * 3. クッションかくれんぼ（9穴反射神経タップゲーム・コンボ加速）
+ * てとらびふう ポケット - 本格パズルミニゲーム3種
+ * 1. テトリス (tetris): 7-Bag・ゴースト・ライン消去・スマホボタン＆スワイプ＆キーボード対応
+ * 2. つむつむ (tsum): 物理落下＆なぞり消し・6個以上ボム・コンボスコア
+ * 3. ジグソーパズル (jigsaw): 3匹＆思い出画像の3x3ピース入れ替えパズル（完成で次へ！）
  */
 
 import { tamaSound } from './sound.js';
-import { drawFullBodyDog } from './dogSprites.js';
 
-const MG_BEST_KEY = 'tetorabifu_mg_best_v1';
+const MG_BEST_KEY = 'tetorabifu_mg_best_v2';
 
 export const MINIGAME_LIST = [
   {
-    id: 'catch',
-    emoji: '🦴',
-    name: 'おやつキャッチ DX',
-    desc: 'コンボ＆フィーバーで大量コイン！🌶️は避けよう',
+    id: 'tetris',
+    emoji: '🧱',
+    name: 'テトリス',
+    desc: 'ブロックをそろえて消そう！ボタン・スワイプ・キー対応',
   },
   {
-    id: 'jump',
-    emoji: '🦋',
-    name: 'ちょうちょジャンプ',
-    desc: 'タップで2段ジャンプ！障害物を避けて🦋を集めよう',
-  },
-  {
-    id: 'peek',
+    id: 'tsum',
     emoji: '🐾',
-    name: 'クッションかくれんぼ',
-    desc: 'ひょっこり出た3匹を素早くタップ！スピード加速！',
+    name: 'つむつむ',
+    desc: '3匹のツムを3個以上なぞって消そう！6個でボム出現',
   },
+  {
+    id: 'jigsaw',
+    emoji: '🧩',
+    name: 'ジグソーパズル',
+    desc: 'ピースを2つタップして入れ替え！3匹の絵を完成させよう',
+  },
+];
+
+// テトリス定義
+const T_COLS = 10;
+const T_ROWS = 18;
+const T_SHAPES = {
+  I: [[0,0,0,0],[1,1,1,1],[0,0,0,0],[0,0,0,0]],
+  J: [[1,0,0],[1,1,1],[0,0,0]],
+  L: [[0,0,1],[1,1,1],[0,0,0]],
+  O: [[1,1],[1,1]],
+  S: [[0,1,1],[1,1,0],[0,0,0]],
+  T: [[0,1,0],[1,1,1],[0,0,0]],
+  Z: [[1,1,0],[0,1,1],[0,0,0]],
+};
+const T_COLORS = {
+  I: '#38bdf8', J: '#60a5fa', L: '#fb923c', O: '#facc15',
+  S: '#4ade80', T: '#c084fc', Z: '#fb7185',
+};
+
+// ツムツム＆ジグソー用画像
+const TSUM_IMGS = ['assets/tetora.jpg', 'assets/rabi.jpg', 'assets/fuka.jpg'].map((src) => {
+  const im = new Image(); im.src = src; return im;
+});
+const JIGSAW_SRCS = [
+  { src: 'assets/tetora.jpg', label: 'てとら' },
+  { src: 'assets/rabi.jpg', label: 'らびぃ' },
+  { src: 'assets/fuka.jpg', label: 'ふうか' },
+  { src: 'assets/bg_ghibli.jpg', label: 'おさんぽの丘' },
+];
+const JIGSAW_IMGS = JIGSAW_SRCS.map((j) => {
+  const im = new Image(); im.src = j.src; return im;
+});
+
+const TSUM_META = [
+  { ring: '#ffd166', bg: '#fff3c4', imgIdx: 0 },
+  { ring: '#ff7597', bg: '#ffd6e0', imgIdx: 1 },
+  { ring: '#8e7dff', bg: '#d8d4ff', imgIdx: 2 },
+  { ring: '#ff9f1c', bg: '#fff0d6', sym: '🌺' },
+  { ring: '#4cc9f0', bg: '#dff7ff', sym: '🦴' },
 ];
 
 export class MinigameManager {
   constructor(callbacks) {
-    this.cb = callbacks; // { getSelectedPet, getPets, spawnHearts, onFinish }
+    this.cb = callbacks; // { spawnHearts, onFinish }
     this.active = false;
     this.gameId = null;
     this.score = 0;
-    this.combo = 0;
-    this.maxCombo = 0;
-    this.timeLeft = 30;
-    this.lives = 3;
-    this.fever = 0;
+    this.timeLeft = 60;
     this.time = 0;
     this.bestScores = this.loadBest();
 
-    // 各ゲーム固有ステート
-    this.catchState = null;
-    this.jumpState = null;
-    this.peekState = null;
+    this.tetris = null;
+    this.tsum = null;
+    this.jigsaw = null;
+    this.touchStart = null;
   }
 
   loadBest() {
-    try {
-      return JSON.parse(localStorage.getItem(MG_BEST_KEY) || '{}');
-    } catch {
-      return {};
-    }
+    try { return JSON.parse(localStorage.getItem(MG_BEST_KEY) || '{}'); } catch { return {}; }
   }
 
   saveBest(id, score) {
     if ((this.bestScores[id] || 0) < score) {
       this.bestScores[id] = score;
-      try {
-        localStorage.setItem(MG_BEST_KEY, JSON.stringify(this.bestScores));
-      } catch { /* ignore */ }
+      try { localStorage.setItem(MG_BEST_KEY, JSON.stringify(this.bestScores)); } catch { /* ignore */ }
       return true;
     }
     return false;
@@ -74,27 +102,38 @@ export class MinigameManager {
     this.active = true;
     this.gameId = gameId;
     this.score = 0;
-    this.combo = 0;
-    this.maxCombo = 0;
-    this.lives = 3;
-    this.fever = 0;
     this.time = 0;
+    this.touchStart = null;
 
-    if (gameId === 'catch') {
-      this.timeLeft = 30;
-      this.catchState = { x: 0.5, tx: 0.5, facing: 1, items: [], spawnTimer: 0.35 };
-    } else if (gameId === 'jump') {
-      this.timeLeft = 35;
-      this.jumpState = {
-        y: 0, vy: 0, jumpsLeft: 2, speed: 0.42, scroll: 0,
-        obstacles: [], collectibles: [], obsTimer: 1.4, colTimer: 0.6, invuln: 0,
+    if (gameId === 'tetris') {
+      this.timeLeft = 90;
+      this.tetris = {
+        grid: Array.from({ length: T_ROWS }, () => Array(T_COLS).fill(null)),
+        bag: [],
+        current: null,
+        lines: 0,
+        dropTimer: 0,
       };
-    } else if (gameId === 'peek') {
-      this.timeLeft = 28;
-      this.peekState = {
-        holes: Array.from({ length: 9 }, () => ({ active: false, timer: 0, petId: 0, bad: false, pop: 0 })),
-        spawnTimer: 0.4,
+      this.spawnTetrisPiece();
+    } else if (gameId === 'tsum') {
+      this.timeLeft = 45;
+      this.tsum = {
+        items: [],
+        chain: [],
+        dragging: false,
+        combo: 0,
+        nextId: 1,
       };
+      this.refillTsums(320, 320);
+    } else if (gameId === 'jigsaw') {
+      this.timeLeft = 90;
+      this.jigsaw = {
+        imgIdx: Math.floor(Math.random() * JIGSAW_IMGS.length),
+        solvedCount: 0,
+        selected: -1,
+        tiles: [],
+      };
+      this.shuffleJigsaw();
     }
   }
 
@@ -102,355 +141,453 @@ export class MinigameManager {
     if (!this.active) return;
     this.active = false;
     const isNewBest = !aborted && this.saveBest(this.gameId, this.score);
-    const result = {
-      gameId: this.gameId,
-      score: this.score,
-      maxCombo: this.maxCombo,
-      isNewBest,
-      aborted,
-    };
+    const res = { gameId: this.gameId, score: this.score, isNewBest, aborted };
     this.gameId = null;
-    this.cb.onFinish(result);
+    this.cb.onFinish(res);
   }
 
   getHudText() {
-    const livesStr = '❤️'.repeat(Math.max(0, this.lives));
-    const comboStr = this.combo >= 2 ? ` 🔥${this.combo}連` : '';
-    return {
-      left: `${livesStr}${comboStr}`,
-      score: this.score,
-      time: Math.max(0, Math.ceil(this.timeLeft)),
-    };
+    let left = '🎮';
+    if (this.gameId === 'tetris') left = `🧱 ${this.tetris.lines}ライン`;
+    else if (this.gameId === 'tsum') left = `🐾 ${this.tsum.combo}コンボ`;
+    else if (this.gameId === 'jigsaw') left = `🧩 ${this.jigsaw.solvedCount}枚クリア`;
+    return { left, score: this.score, time: Math.max(0, Math.ceil(this.timeLeft)) };
   }
 
-  /* ==================== 更新 ==================== */
+  /* ==================== 1. テトリス ==================== */
+  pullTetrisType() {
+    const t = this.tetris;
+    if (t.bag.length === 0) {
+      const types = Object.keys(T_SHAPES);
+      for (let i = types.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [types[i], types[j]] = [types[j], types[i]];
+      }
+      t.bag = types;
+    }
+    return t.bag.shift();
+  }
+
+  spawnTetrisPiece() {
+    const type = this.pullTetrisType();
+    const matrix = T_SHAPES[type].map((r) => [...r]);
+    this.tetris.current = { type, matrix, x: Math.floor((T_COLS - matrix[0].length) / 2), y: 0 };
+    if (this.tetrisCollides(matrix, this.tetris.current.x, 0)) {
+      this.stop(false);
+    }
+  }
+
+  tetrisCollides(mat, ox, oy) {
+    for (let y = 0; y < mat.length; y++) {
+      for (let x = 0; x < mat[y].length; x++) {
+        if (!mat[y][x]) continue;
+        const nx = ox + x, ny = oy + y;
+        if (nx < 0 || nx >= T_COLS || ny >= T_ROWS) return true;
+        if (ny >= 0 && this.tetris.grid[ny][nx]) return true;
+      }
+    }
+    return false;
+  }
+
+  tetrisAction(act) {
+    if (!this.active || this.gameId !== 'tetris' || !this.tetris.current) return;
+    const p = this.tetris.current;
+    if (act === 'left') {
+      if (!this.tetrisCollides(p.matrix, p.x - 1, p.y)) { p.x--; tamaSound.beep(); }
+    } else if (act === 'right') {
+      if (!this.tetrisCollides(p.matrix, p.x + 1, p.y)) { p.x++; tamaSound.beep(); }
+    } else if (act === 'down') {
+      if (!this.tetrisCollides(p.matrix, p.x, p.y + 1)) { p.y++; this.score += 1; }
+      else this.lockTetrisPiece();
+    } else if (act === 'rotate') {
+      const N = p.matrix.length;
+      const rot = Array.from({ length: N }, (_, r) => Array.from({ length: N }, (_, c) => p.matrix[N - 1 - c][r]));
+      for (const kick of [0, -1, 1, -2, 2]) {
+        if (!this.tetrisCollides(rot, p.x + kick, p.y)) {
+          p.matrix = rot; p.x += kick; tamaSound.select(); return;
+        }
+      }
+    } else if (act === 'drop') {
+      let dist = 0;
+      while (!this.tetrisCollides(p.matrix, p.x, p.y + 1)) { p.y++; dist++; }
+      this.score += dist * 2;
+      tamaSound.catchGood();
+      this.lockTetrisPiece();
+    }
+  }
+
+  lockTetrisPiece() {
+    const t = this.tetris;
+    const p = t.current;
+    for (let y = 0; y < p.matrix.length; y++) {
+      for (let x = 0; x < p.matrix[y].length; x++) {
+        if (p.matrix[y][x] && p.y + y >= 0) t.grid[p.y + y][p.x + x] = p.type;
+      }
+    }
+    let cleared = 0;
+    for (let y = T_ROWS - 1; y >= 0; y--) {
+      if (t.grid[y].every((c) => c !== null)) {
+        t.grid.splice(y, 1);
+        t.grid.unshift(Array(T_COLS).fill(null));
+        cleared++; y++;
+      }
+    }
+    if (cleared > 0) {
+      t.lines += cleared;
+      this.score += [0, 100, 260, 450, 750][cleared] || 750;
+      tamaSound.levelUp();
+    }
+    this.spawnTetrisPiece();
+  }
+
+  /* ==================== 2. つむつむ ==================== */
+  refillTsums(w, h) {
+    const ts = this.tsum;
+    const r = Math.max(18, Math.min(24, Math.floor(Math.min(w, h) / 13.5)));
+    const nonBombs = ts.items.filter((i) => !i.isBomb).length;
+    for (let i = 0; i < 34 - nonBombs; i++) {
+      ts.items.push({
+        id: ts.nextId++,
+        type: Math.floor(Math.random() * TSUM_META.length),
+        isBomb: false,
+        x: r + 8 + Math.random() * Math.max(40, w - (r + 8) * 2),
+        y: -r - Math.random() * 120,
+        vx: (Math.random() - 0.5) * 1.2,
+        vy: 0,
+        r,
+      });
+    }
+  }
+
+  updateTsum(dt, w, h) {
+    const items = this.tsum.items;
+    for (const t of items) {
+      t.vy += 0.48;
+      t.vx *= 0.98; t.vy *= 0.98;
+      t.x += t.vx; t.y += t.vy;
+      if (t.x < t.r + 4) { t.x = t.r + 4; t.vx = Math.abs(t.vx) * 0.3; }
+      if (t.x > w - t.r - 4) { t.x = w - t.r - 4; t.vx = -Math.abs(t.vx) * 0.3; }
+      if (t.y > h - t.r - 4) { t.y = h - t.r - 4; t.vy = -Math.abs(t.vy) * 0.15; t.vx *= 0.85; }
+    }
+    for (let it = 0; it < 3; it++) {
+      for (let i = 0; i < items.length; i++) {
+        for (let j = i + 1; j < items.length; j++) {
+          const a = items[i], b = items[j];
+          const dx = b.x - a.x, dy = b.y - a.y;
+          const minD = a.r + b.r - 1;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < minD * minD && d2 > 0.001) {
+            const d = Math.sqrt(d2);
+            const ov = (minD - d) * 0.52;
+            const nx = dx / d, ny = dy / d;
+            a.x -= nx * ov; a.y -= ny * ov;
+            b.x += nx * ov; b.y += ny * ov;
+          }
+        }
+      }
+    }
+  }
+
+  clearTsumList(list, w, h, allowBomb = true) {
+    if (!list.length) return;
+    const ids = new Set(list.map((t) => t.id));
+    let ax = 0, ay = 0;
+    list.forEach((t) => { ax += t.x; ay += t.y; this.cb.spawnHearts(t.x, t.y, 2, '✨'); });
+    ax /= list.length; ay /= list.length;
+
+    this.tsum.items = this.tsum.items.filter((t) => !ids.has(t.id));
+    this.tsum.combo++;
+    this.score += list.length * list.length * 15;
+    tamaSound.catchGood();
+
+    if (allowBomb && list.length >= 6) {
+      const r = list[0].r;
+      this.tsum.items.push({ id: this.tsum.nextId++, type: 0, isBomb: true, x: ax, y: ay, vx: 0, vy: 0, r: r * 1.08 });
+      tamaSound.levelUp();
+    }
+    this.refillTsums(w, h);
+  }
+
+  /* ==================== 3. ジグソーパズル (3x3) ==================== */
+  shuffleJigsaw() {
+    const arr = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+    do {
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+    } while (arr.every((v, i) => v === i));
+    this.jigsaw.tiles = arr;
+    this.jigsaw.selected = -1;
+  }
+
+  /* ==================== 共通更新・入力・描画 ==================== */
   update(dt, w, h) {
     if (!this.active) return;
     this.time += dt;
     this.timeLeft -= dt;
-    if (this.fever > 0) this.fever = Math.max(0, this.fever - dt);
-
-    if (this.timeLeft <= 0 || this.lives <= 0) {
+    if (this.timeLeft <= 0) {
       this.stop(false);
       return;
     }
 
-    if (this.gameId === 'catch') this.updateCatch(dt, w, h);
-    else if (this.gameId === 'jump') this.updateJump(dt, w, h);
-    else if (this.gameId === 'peek') this.updatePeek(dt, w, h);
-  }
-
-  updateCatch(dt, w, h) {
-    const st = this.catchState;
-    const dx = st.tx - st.x;
-    if (Math.abs(dx) > 0.005) {
-      st.facing = dx > 0 ? 1 : -1;
-      st.x += dx * Math.min(1, dt * 14);
-    }
-
-    st.spawnTimer -= dt;
-    if (st.spawnTimer <= 0) {
-      const r = Math.random();
-      let kind = 'treat', emoji = '🦴', pts = 10, bad = false;
-      if (this.fever <= 0 && r < 0.2) {
-        kind = 'bad'; emoji = '🌶️'; pts = 0; bad = true;
-      } else if (r > 0.9) {
-        kind = 'gold'; emoji = '🌟'; pts = 40;
-      } else if (r > 0.84) {
-        kind = 'clock'; emoji = '⏱️'; pts = 15;
-      } else if (r > 0.6) {
-        kind = 'cake'; emoji = '🍰'; pts = 20;
-      } else if (r > 0.35) {
-        kind = 'berry'; emoji = '🍓'; pts = 15;
+    if (this.gameId === 'tetris') {
+      this.tetris.dropTimer += dt;
+      const interval = Math.max(0.18, 0.7 - this.tetris.lines * 0.03);
+      if (this.tetris.dropTimer >= interval) {
+        this.tetris.dropTimer = 0;
+        this.tetrisAction('down');
       }
-
-      st.items.push({
-        x: 0.1 + Math.random() * 0.8,
-        y: -0.06,
-        vy: (0.34 + Math.random() * 0.22) * (this.fever > 0 ? 1.2 : 1),
-        kind, emoji, pts, bad,
-      });
-      st.spawnTimer = this.fever > 0 ? 0.24 : Math.max(0.32, 0.58 - (30 - this.timeLeft) * 0.008);
-    }
-
-    const px = st.x * w;
-    const py = h * 0.82;
-    for (let i = st.items.length - 1; i >= 0; i--) {
-      const it = st.items[i];
-      it.y += it.vy * dt;
-      const ix = it.x * w;
-      const iy = it.y * h;
-      if (Math.hypot(ix - px, iy - py) < 42) {
-        if (it.bad) {
-          this.lives -= 1;
-          this.combo = 0;
-          tamaSound.catchBad();
-          this.cb.spawnHearts(px, py - 24, 5, '💥');
-        } else {
-          this.combo += 1;
-          this.maxCombo = Math.max(this.maxCombo, this.combo);
-          const mult = 1 + Math.min(2, Math.floor(this.combo / 4) * 0.5);
-          this.score += Math.round(it.pts * mult);
-          if (it.kind === 'clock') this.timeLeft += 4;
-          if (this.combo > 0 && this.combo % 8 === 0) {
-            this.fever = 5.0;
-            tamaSound.levelUp();
-          } else {
-            tamaSound.catchGood();
-          }
-          this.cb.spawnHearts(px, py - 24, 4, it.kind === 'gold' ? '🌟' : '✨');
-        }
-        st.items.splice(i, 1);
-      } else if (it.y > 1.05) {
-        if (!it.bad && it.kind !== 'clock') this.combo = 0;
-        st.items.splice(i, 1);
-      }
+    } else if (this.gameId === 'tsum') {
+      this.updateTsum(dt, w, h);
     }
   }
 
-  updateJump(dt, w, h) {
-    const st = this.jumpState;
-    st.speed = Math.min(0.72, 0.42 + (35 - this.timeLeft) * 0.008);
-    st.scroll += st.speed * dt * w;
-    if (st.invuln > 0) st.invuln -= dt;
-
-    // 重力＆着地
-    st.vy += 2.35 * dt;
-    st.y += st.vy * dt;
-    if (st.y >= 0) {
-      st.y = 0;
-      st.vy = 0;
-      st.jumpsLeft = 2;
-    }
-
-    // 障害物スポーン
-    st.obsTimer -= dt;
-    if (st.obsTimer <= 0) {
-      st.obstacles.push({ x: 1.08, emoji: Math.random() < 0.5 ? '🪵' : '🪨' });
-      st.obsTimer = Math.max(0.95, 1.85 - (35 - this.timeLeft) * 0.02) * (0.8 + Math.random() * 0.4);
-    }
-
-    // ちょうちょ＆ハイビスカススポーン
-    st.colTimer -= dt;
-    if (st.colTimer <= 0) {
-      const high = Math.random() < 0.55;
-      st.collectibles.push({
-        x: 1.08,
-        y: high ? 0.48 : 0.68,
-        emoji: high ? '🦋' : (Math.random() < 0.5 ? '🌺' : '🦴'),
-        pts: high ? 25 : 15,
-      });
-      st.colTimer = 0.65 + Math.random() * 0.45;
-    }
-
-    const px = w * 0.24;
-    const py = h * 0.78 + st.y * h;
-
-    for (let i = st.obstacles.length - 1; i >= 0; i--) {
-      const ob = st.obstacles[i];
-      ob.x -= st.speed * dt;
-      if (st.invuln <= 0 && Math.hypot(ob.x * w - px, h * 0.8 - py) < 30) {
-        this.lives -= 1;
-        this.combo = 0;
-        st.invuln = 1.2;
-        tamaSound.catchBad();
-        this.cb.spawnHearts(px, py - 18, 6, '💦');
-        st.obstacles.splice(i, 1);
-      } else if (ob.x < -0.1) {
-        this.score += 5;
-        st.obstacles.splice(i, 1);
-      }
-    }
-
-    for (let i = st.collectibles.length - 1; i >= 0; i--) {
-      const c = st.collectibles[i];
-      c.x -= st.speed * dt;
-      const cy = c.y * h + Math.sin(this.time * 6 + i) * 6;
-      if (Math.hypot(c.x * w - px, cy - py) < 38) {
-        this.combo += 1;
-        this.maxCombo = Math.max(this.maxCombo, this.combo);
-        this.score += c.pts + Math.min(20, this.combo * 2);
-        tamaSound.catchGood();
-        this.cb.spawnHearts(c.x * w, cy, 4, '✨');
-        st.collectibles.splice(i, 1);
-      } else if (c.x < -0.1) {
-        st.collectibles.splice(i, 1);
-      }
-    }
-  }
-
-  updatePeek(dt) {
-    const st = this.peekState;
-    st.spawnTimer -= dt;
-    const activeCount = st.holes.filter((h) => h.active).length;
-    if (st.spawnTimer <= 0 && activeCount < 3) {
-      const empty = st.holes.map((h, i) => (h.active ? -1 : i)).filter((i) => i >= 0);
-      if (empty.length > 0) {
-        const idx = empty[Math.floor(Math.random() * empty.length)];
-        const hole = st.holes[idx];
-        hole.active = true;
-        hole.bad = Math.random() < 0.2;
-        hole.petId = Math.floor(Math.random() * 3);
-        hole.timer = Math.max(0.75, 1.55 - (28 - this.timeLeft) * 0.025);
-        hole.pop = 0;
-      }
-      st.spawnTimer = Math.max(0.32, 0.72 - (28 - this.timeLeft) * 0.012);
-    }
-
-    st.holes.forEach((h) => {
-      if (!h.active) return;
-      h.pop = Math.min(1, h.pop + dt * 8);
-      h.timer -= dt;
-      if (h.timer <= 0) {
-        if (!h.bad) this.combo = 0;
-        h.active = false;
-      }
-    });
-  }
-
-  /* ==================== 入力 ==================== */
   onPointerDown(rx, ry, w, h) {
     if (!this.active) return;
-    if (this.gameId === 'catch') {
-      this.catchState.tx = Math.max(0.1, Math.min(0.9, rx));
-    } else if (this.gameId === 'jump') {
-      const st = this.jumpState;
-      if (st.jumpsLeft > 0) {
-        st.vy = st.jumpsLeft === 2 ? -0.92 : -0.78;
-        st.jumpsLeft--;
-        tamaSound.beep();
-        this.cb.spawnHearts(w * 0.24, h * 0.78 + st.y * h, 3, '💨');
+    const px = rx * w, py = ry * h;
+
+    if (this.gameId === 'tetris') {
+      this.touchStart = { x: px, y: py, moved: false };
+    } else if (this.gameId === 'tsum') {
+      const hit = this.tsum.items.find((t) => Math.hypot(t.x - px, t.y - py) <= t.r + 6);
+      if (!hit) return;
+      if (hit.isBomb) {
+        const victims = this.tsum.items.filter((t) => t.id === hit.id || Math.hypot(t.x - hit.x, t.y - hit.y) <= hit.r * 4.2);
+        this.clearTsumList(victims, w, h, false);
+        return;
       }
-    } else if (this.gameId === 'peek') {
-      const st = this.peekState;
-      for (let i = 0; i < 9; i++) {
-        const hole = st.holes[i];
-        if (!hole.active) continue;
-        const col = i % 3;
-        const row = Math.floor(i / 3);
-        const hx = w * (0.22 + col * 0.28);
-        const hy = h * (0.3 + row * 0.25);
-        if (Math.hypot(rx * w - hx, ry * h - hy) < 42) {
-          hole.active = false;
-          if (hole.bad) {
-            this.lives -= 1;
-            this.combo = 0;
-            tamaSound.catchBad();
-            this.cb.spawnHearts(hx, hy, 5, '💥');
-          } else {
-            this.combo += 1;
-            this.maxCombo = Math.max(this.maxCombo, this.combo);
-            this.score += 15 + Math.min(25, this.combo * 3);
-            tamaSound.catchGood();
-            this.cb.spawnHearts(hx, hy - 14, 5, '❤️');
-          }
-          break;
+      this.tsum.dragging = true;
+      this.tsum.chain = [hit];
+      tamaSound.beep();
+    } else if (this.gameId === 'jigsaw') {
+      const size = Math.min(w, h) * 0.78;
+      const ox = (w - size) / 2;
+      const oy = (h - size) / 2 + 12;
+      const cell = size / 3;
+      const col = Math.floor((px - ox) / cell);
+      const row = Math.floor((py - oy) / cell);
+      if (col < 0 || col > 2 || row < 0 || row > 2) return;
+      const idx = row * 3 + col;
+
+      if (this.jigsaw.selected === -1) {
+        this.jigsaw.selected = idx;
+        tamaSound.beep();
+      } else if (this.jigsaw.selected === idx) {
+        this.jigsaw.selected = -1;
+      } else {
+        const a = this.jigsaw.selected;
+        [this.jigsaw.tiles[a], this.jigsaw.tiles[idx]] = [this.jigsaw.tiles[idx], this.jigsaw.tiles[a]];
+        this.jigsaw.selected = -1;
+        tamaSound.select();
+
+        if (this.jigsaw.tiles[idx] === idx || this.jigsaw.tiles[a] === a) {
+          this.score += 20;
+          this.cb.spawnHearts(px, py, 3, '✨');
+        }
+
+        // 完成チェック！
+        if (this.jigsaw.tiles.every((v, i) => v === i)) {
+          this.jigsaw.solvedCount += 1;
+          this.score += 250;
+          this.timeLeft += 15;
+          tamaSound.levelUp();
+          this.cb.spawnHearts(w / 2, h / 2, 12, '🎉');
+          setTimeout(() => {
+            if (!this.active || this.gameId !== 'jigsaw') return;
+            this.jigsaw.imgIdx = (this.jigsaw.imgIdx + 1) % JIGSAW_IMGS.length;
+            this.shuffleJigsaw();
+          }, 700);
         }
       }
     }
   }
 
-  onPointerMove(rx) {
-    if (!this.active || this.gameId !== 'catch') return;
-    this.catchState.tx = Math.max(0.1, Math.min(0.9, rx));
+  onPointerMove(rx, ry, w, h) {
+    if (!this.active) return;
+    const px = rx * w, py = ry * h;
+
+    if (this.gameId === 'tetris' && this.touchStart) {
+      const dx = px - this.touchStart.x;
+      const dy = py - this.touchStart.y;
+      if (Math.abs(dx) > 26) {
+        this.tetrisAction(dx > 0 ? 'right' : 'left');
+        this.touchStart.x = px; this.touchStart.moved = true;
+      } else if (dy > 34) {
+        this.tetrisAction('down');
+        this.touchStart.y = py; this.touchStart.moved = true;
+      }
+    } else if (this.gameId === 'tsum' && this.tsum.dragging) {
+      const last = this.tsum.chain[this.tsum.chain.length - 1];
+      const hit = this.tsum.items.find((t) => !t.isBomb && Math.hypot(t.x - px, t.y - py) <= t.r + 8);
+      if (!hit || hit.id === last.id) return;
+      if (this.tsum.chain.length >= 2 && hit.id === this.tsum.chain[this.tsum.chain.length - 2].id) {
+        this.tsum.chain.pop();
+        tamaSound.beep();
+        return;
+      }
+      if (hit.type === last.type && !this.tsum.chain.some((c) => c.id === hit.id) && Math.hypot(hit.x - last.x, hit.y - last.y) <= hit.r * 2.9) {
+        this.tsum.chain.push(hit);
+        tamaSound.beep();
+      }
+    }
+  }
+
+  onPointerUp(w, h) {
+    if (!this.active) return;
+    if (this.gameId === 'tetris' && this.touchStart) {
+      if (!this.touchStart.moved) this.tetrisAction('rotate');
+      this.touchStart = null;
+    } else if (this.gameId === 'tsum' && this.tsum.dragging) {
+      this.tsum.dragging = false;
+      if (this.tsum.chain.length >= 3) {
+        this.clearTsumList([...this.tsum.chain], w, h, true);
+      }
+      this.tsum.chain = [];
+    }
   }
 
   onKeyDown(code) {
-    if (!this.active) return;
-    if (this.gameId === 'catch') {
-      if (code === 'ArrowLeft') this.catchState.tx = Math.max(0.1, this.catchState.tx - 0.14);
-      if (code === 'ArrowRight') this.catchState.tx = Math.min(0.9, this.catchState.tx + 0.14);
-    } else if (this.gameId === 'jump' && (code === 'Space' || code === 'ArrowUp')) {
-      this.onPointerDown(0.5, 0.5, 320, 320);
-    }
+    if (!this.active || this.gameId !== 'tetris') return;
+    if (code === 'ArrowLeft') this.tetrisAction('left');
+    else if (code === 'ArrowRight') this.tetrisAction('right');
+    else if (code === 'ArrowDown') this.tetrisAction('down');
+    else if (code === 'ArrowUp' || code === 'KeyZ') this.tetrisAction('rotate');
+    else if (code === 'Space') this.tetrisAction('drop');
   }
 
   /* ==================== 描画 ==================== */
   draw(ctx, w, h) {
     if (!this.active) return;
 
-    if (this.gameId === 'catch') {
-      if (this.fever > 0) {
-        ctx.fillStyle = 'rgba(255, 214, 102, 0.18)';
-        ctx.fillRect(0, 0, w, h);
-        ctx.font = 'bold 16px sans-serif';
-        ctx.fillStyle = '#ff5d8f';
-        ctx.textAlign = 'center';
-        ctx.fillText('✨ FEVER TIME!! ✨', w / 2, h * 0.2);
-      }
+    if (this.gameId === 'tetris') {
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(0, 0, w, h);
 
-      ctx.font = '28px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      this.catchState.items.forEach((it) => ctx.fillText(it.emoji, it.x * w, it.y * h));
+      const cell = Math.floor(Math.min((w - 24) / T_COLS, (h - 46) / T_ROWS));
+      const bw = cell * T_COLS, bh = cell * T_ROWS;
+      const ox = Math.floor((w - bw) / 2);
+      const oy = Math.floor((h - bh) / 2) + 14;
 
-      const pet = { ...this.cb.getSelectedPet(), pose: 'walk', facing: this.catchState.facing, bob: this.time * 4.5 };
-      drawFullBodyDog(ctx, pet, this.catchState.x * w, h * 0.82, 1.45, this.time, true);
-    } else if (this.gameId === 'jump') {
-      // 芝生の爽やかランコース
-      const sky = ctx.createLinearGradient(0, 0, 0, h * 0.82);
-      sky.addColorStop(0, '#90e0ef');
-      sky.addColorStop(1, '#fff3d6');
-      ctx.fillStyle = sky;
-      ctx.fillRect(0, 0, w, h * 0.82);
+      ctx.fillStyle = '#070b14';
+      ctx.fillRect(ox, oy, bw, bh);
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(ox, oy, bw, bh);
 
-      ctx.fillStyle = '#74c69d';
-      ctx.fillRect(0, h * 0.8, w, h * 0.2);
-      // スクロールする芝の模様
-      ctx.fillStyle = '#52b788';
-      const off = this.jumpState.scroll % 40;
-      for (let x = -off; x < w + 40; x += 40) {
-        ctx.fillRect(x, h * 0.82, 18, 5);
-      }
-
-      ctx.font = '28px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      this.jumpState.obstacles.forEach((ob) => ctx.fillText(ob.emoji, ob.x * w, h * 0.79));
-      this.jumpState.collectibles.forEach((c, i) => {
-        ctx.fillText(c.emoji, c.x * w, c.y * h + Math.sin(this.time * 6 + i) * 6);
-      });
-
-      const pet = {
-        ...this.cb.getSelectedPet(),
-        pose: this.jumpState.y < -0.02 ? 'happy' : 'walk',
-        facing: 1,
-        bob: this.time * 5.5,
+      const drawCell = (gx, gy, color, alpha = 1) => {
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = color;
+        ctx.fillRect(ox + gx * cell + 1, oy + gy * cell + 1, cell - 2, cell - 2);
+        ctx.fillStyle = 'rgba(255,255,255,0.25)';
+        ctx.fillRect(ox + gx * cell + 1, oy + gy * cell + 1, cell - 2, 3);
+        ctx.restore();
       };
-      ctx.save();
-      if (this.jumpState.invuln > 0 && Math.floor(this.time * 16) % 2 === 0) ctx.globalAlpha = 0.45;
-      drawFullBodyDog(ctx, pet, w * 0.24, h * 0.78 + this.jumpState.y * h, 1.35, this.time, false);
-      ctx.restore();
-    } else if (this.gameId === 'peek') {
-      const pets = this.cb.getPets();
-      for (let i = 0; i < 9; i++) {
-        const col = i % 3;
-        const row = Math.floor(i / 3);
-        const hx = w * (0.22 + col * 0.28);
-        const hy = h * (0.32 + row * 0.25);
 
-        // 白いクッション穴
-        ctx.fillStyle = '#fff9f0';
-        ctx.strokeStyle = '#d6bfa8';
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.ellipse(hx, hy + 14, 34, 15, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
+      for (let y = 0; y < T_ROWS; y++) {
+        for (let x = 0; x < T_COLS; x++) {
+          if (this.tetris.grid[y][x]) drawCell(x, y, T_COLORS[this.tetris.grid[y][x]]);
+        }
+      }
 
-        const hole = this.peekState.holes[i];
-        if (hole.active) {
-          const lift = hole.pop * 22;
-          if (hole.bad) {
-            ctx.font = '32px sans-serif';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText('🌶️', hx, hy + 14 - lift);
-          } else {
-            const p = { ...pets[hole.petId], pose: 'happy', facing: 1, bob: this.time * 3 };
-            drawFullBodyDog(ctx, p, hx, hy + 16 - lift, 1.05, this.time, false);
+      const p = this.tetris.current;
+      if (p) {
+        let gy = p.y;
+        while (!this.tetrisCollides(p.matrix, p.x, gy + 1)) gy++;
+        for (let y = 0; y < p.matrix.length; y++) {
+          for (let x = 0; x < p.matrix[y].length; x++) {
+            if (!p.matrix[y][x]) continue;
+            drawCell(p.x + x, gy + y, T_COLORS[p.type], 0.22);
+            drawCell(p.x + x, p.y + y, T_COLORS[p.type], 1);
           }
         }
+      }
+    } else if (this.gameId === 'tsum') {
+      ctx.fillStyle = '#fff0f5';
+      ctx.fillRect(0, 0, w, h);
+
+      const chainIds = new Set(this.tsum.chain.map((t) => t.id));
+      for (const t of this.tsum.items) {
+        const ch = chainIds.has(t.id);
+        ctx.save();
+        ctx.translate(t.x, t.y);
+        if (ch) ctx.scale(1.12, 1.12);
+
+        if (t.isBomb) {
+          ctx.fillStyle = '#ffbe0b';
+          ctx.beginPath(); ctx.arc(0, 0, t.r, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5; ctx.stroke();
+          ctx.font = `${Math.round(t.r)}px sans-serif`;
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillText('🐾', 0, 2);
+        } else {
+          const m = TSUM_META[t.type];
+          ctx.fillStyle = m.bg;
+          ctx.beginPath(); ctx.arc(0, 0, t.r, 0, Math.PI * 2); ctx.fill();
+          if (m.imgIdx !== undefined) {
+            const im = TSUM_IMGS[m.imgIdx];
+            if (im.complete && im.naturalWidth > 0) {
+              ctx.save();
+              ctx.beginPath(); ctx.arc(0, 0, t.r - 2, 0, Math.PI * 2); ctx.clip();
+              ctx.drawImage(im, -t.r, -t.r, t.r * 2, t.r * 2);
+              ctx.restore();
+            }
+          } else {
+            ctx.font = `${Math.round(t.r * 1.1)}px sans-serif`;
+            ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            ctx.fillText(m.sym, 0, 2);
+          }
+          ctx.beginPath(); ctx.arc(0, 0, t.r - 1, 0, Math.PI * 2);
+          ctx.lineWidth = ch ? 3.5 : 2.2;
+          ctx.strokeStyle = ch ? '#ff5d8f' : m.ring;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      if (this.tsum.chain.length >= 2) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(this.tsum.chain[0].x, this.tsum.chain[0].y);
+        for (let i = 1; i < this.tsum.chain.length; i++) ctx.lineTo(this.tsum.chain[i].x, this.tsum.chain[i].y);
+        ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        ctx.lineWidth = 7; ctx.strokeStyle = '#ff5d8f';
+        ctx.stroke();
+        ctx.restore();
+      }
+    } else if (this.gameId === 'jigsaw') {
+      ctx.fillStyle = '#fdf6ec';
+      ctx.fillRect(0, 0, w, h);
+
+      const size = Math.min(w, h) * 0.78;
+      const ox = (w - size) / 2;
+      const oy = (h - size) / 2 + 12;
+      const cell = size / 3;
+      const img = JIGSAW_IMGS[this.jigsaw.imgIdx];
+
+      ctx.font = 'bold 12px sans-serif';
+      ctx.fillStyle = '#6b4f35';
+      ctx.textAlign = 'center';
+      ctx.fillText(`お題：${JIGSAW_SRCS[this.jigsaw.imgIdx].label}（2枚タップで入れ替え）`, w / 2, oy - 8);
+
+      for (let slot = 0; slot < 9; slot++) {
+        const piece = this.jigsaw.tiles[slot];
+        const dc = slot % 3, dr = Math.floor(slot / 3);
+        const sc = piece % 3, sr = Math.floor(piece / 3);
+        const dx = ox + dc * cell, dy = oy + dr * cell;
+
+        if (img && img.complete && img.naturalWidth > 0) {
+          const sw = img.naturalWidth / 3;
+          const sh = img.naturalHeight / 3;
+          ctx.drawImage(img, sc * sw, sr * sh, sw, sh, dx + 1.5, dy + 1.5, cell - 3, cell - 3);
+        }
+
+        const isCorrect = piece === slot;
+        const isSel = this.jigsaw.selected === slot;
+        ctx.strokeStyle = isSel ? '#ff5d8f' : isCorrect ? '#52b788' : '#d5bfa8';
+        ctx.lineWidth = isSel ? 4 : 2;
+        ctx.strokeRect(dx + 1.5, dy + 1.5, cell - 3, cell - 3);
       }
     }
   }
