@@ -4,6 +4,7 @@
 
 import { tamaSound } from './sound.js';
 import { drawFullBodyDog, getGrowthStage } from './dogSprites.js';
+import { MinigameManager, MINIGAME_LIST } from './minigames.js';
 
 const SAVE_KEY = 'tetorabifu_tama_save_v1';
 
@@ -158,6 +159,13 @@ function getDaysTogether() {
   const diff = Math.max(0, Date.now() - (state.startedAt || Date.now()));
   return Math.floor(diff / (1000 * 60 * 60 * 24)) + 1;
 }
+
+const minigame = new MinigameManager({
+  getSelectedPet: () => state.pets[state.selectedPet],
+  getPets: () => state.pets,
+  spawnHearts: (x, y, c, e) => spawnHearts(x, y, c, e),
+  onFinish: (res) => finishMinigame(res),
+});
 
 /* ==================== 成長・セーブ ==================== */
 function gainBond(pet, amount) {
@@ -316,7 +324,7 @@ function triggerAction(action) {
   if (action === 'feed') openFeedModal();
   else if (action === 'clean') doClean();
   else if (action === 'pet') doPet(state.pets[state.selectedPet]);
-  else if (action === 'play') startMinigame();
+  else if (action === 'play') openMinigameMenu();
   else if (action === 'family') openFamilyModal();
   else if (action === 'album') openAlbumModal();
 }
@@ -540,25 +548,55 @@ function openAlbumModal() {
   openModal('📖 3匹のせいちょう＆アルバム', rows);
 }
 
-/* ==================== ミニゲーム：おやつキャッチ！ ==================== */
-function startMinigame() {
-  state.mode = 'minigame';
-  state.mg = { x: 0.5, score: 0, timeLeft: 18, items: [], spawnTimer: 0.3 };
-  document.getElementById('visitor-toast').classList.add('hidden');
-  document.getElementById('minigame-hud').classList.remove('hidden');
-  setMsg('画面を左右になぞって（または←→キーで）おやつをキャッチ！');
+/* ==================== ミニゲーム選択＆終了処理 ==================== */
+function openMinigameMenu() {
+  openModal('🎮 あそぶ（ミニゲームをえらぶ）', MINIGAME_LIST.map((g) => {
+    const best = minigame.bestScores[g.id] || 0;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'menu-row';
+    btn.innerHTML = `
+      <span class="row-emoji">${g.emoji}</span>
+      <div class="row-info">
+        <strong>${g.name}</strong>
+        <small>${g.desc}</small>
+      </div>
+      <span class="row-price">🏆${best}</span>
+    `;
+    btn.onclick = () => {
+      closeModal();
+      state.mode = 'minigame';
+      document.getElementById('visitor-toast').classList.add('hidden');
+      document.getElementById('minigame-hud').classList.remove('hidden');
+      minigame.start(g.id);
+      const tips = {
+        catch: '画面を左右になぞって（または←→キー）おやつキャッチ！連続でフィーバー！',
+        jump: '画面をタップ（またはSpace）で2段ジャンプ！🦋と🌺を集めよう！',
+        peek: 'クッションから出たわんこを素早くタップ！🌶️は触らないで！',
+      };
+      setMsg(tips[g.id] || '');
+    };
+    return btn;
+  }));
 }
 
-function endMinigame() {
+function finishMinigame({ score, maxCombo, isNewBest, aborted }) {
   state.mode = 'room';
   document.getElementById('minigame-hud').classList.add('hidden');
-  const reward = Math.max(15, state.mg.score * 4);
+  if (aborted) {
+    setMsg('お部屋にもどったよ♪');
+    return;
+  }
+  const reward = Math.max(15, Math.round(score * 0.6));
   state.coins += reward;
   const pet = state.pets[state.selectedPet];
-  pet.happy = Math.min(100, pet.happy + 25);
-  gainBond(pet, 16);
+  pet.happy = Math.min(100, pet.happy + 28);
+  pet.pose = 'happy';
+  pet.poseTimer = 2.5;
+  gainBond(pet, Math.min(45, 14 + Math.floor(score / 25)));
   tamaSound.levelUp();
-  setMsg(`🎮 ミニゲーム終了！スコア ${state.mg.score}点（+🪙${reward} ゲット！）`);
+  const bestTag = isNewBest ? ' 🏆新記録!!' : '';
+  setMsg(`🎮 終了！スコア ${score}点（最大${maxCombo}コンボ${bestTag}）+🪙${reward} ゲット！`);
   syncHUD();
   saveState();
 }
@@ -590,51 +628,11 @@ function resizeCanvas() {
 function update(dt) {
   state.time += dt;
   if (state.mode === 'minigame') {
-    const mg = state.mg;
-    mg.timeLeft -= dt;
-    document.getElementById('mg-score').textContent = mg.score;
-    document.getElementById('mg-time').textContent = Math.max(0, Math.ceil(mg.timeLeft));
-    if (mg.timeLeft <= 0) {
-      endMinigame();
-      return;
-    }
-
-    mg.spawnTimer -= dt;
-    if (mg.spawnTimer <= 0) {
-      const bad = Math.random() < 0.2;
-      const goodEmojis = ['🦴', '🍓', '🍰', '🌺'];
-      mg.items.push({
-        x: 0.12 + Math.random() * 0.76,
-        y: -0.05,
-        vy: 0.38 + Math.random() * 0.22,
-        bad,
-        emoji: bad ? '🌶️' : goodEmojis[Math.floor(Math.random() * goodEmojis.length)],
-      });
-      mg.spawnTimer = 0.55;
-    }
-
-    const px = mg.x * state.w;
-    const py = state.h * 0.82;
-    for (let i = mg.items.length - 1; i >= 0; i--) {
-      const it = mg.items[i];
-      it.y += it.vy * dt;
-      const ix = it.x * state.w;
-      const iy = it.y * state.h;
-      if (Math.hypot(ix - px, iy - py) < 34) {
-        if (it.bad) {
-          mg.score = Math.max(0, mg.score - 2);
-          tamaSound.catchBad();
-          spawnHearts(px, py - 20, 4, '💦');
-        } else {
-          mg.score += 3;
-          tamaSound.catchGood();
-          spawnHearts(px, py - 20, 4, '✨');
-        }
-        mg.items.splice(i, 1);
-      } else if (it.y > 1.05) {
-        mg.items.splice(i, 1);
-      }
-    }
+    minigame.update(dt, state.w, state.h);
+    const hud = minigame.getHudText();
+    document.getElementById('mg-left').textContent = hud.left;
+    document.getElementById('mg-score').textContent = hud.score;
+    document.getElementById('mg-time').textContent = hud.time;
   } else {
     // 通常のお部屋シミュレーション（斜め上視点・重なり回避・2匹/3匹じゃれあい）
     const phase = getTimePhase();
@@ -983,18 +981,7 @@ function draw() {
   drawSimpleRoom(w, h, phase);
 
   if (state.mode === 'minigame') {
-    // 落ちてくるおやつ
-    ctx.font = '26px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    state.mg.items.forEach((it) => {
-      ctx.fillText(it.emoji, it.x * w, it.y * h);
-    });
-
-    // プレイヤーわんこ（全身スプライト・1.5倍サイズ）
-    const pet = state.pets[state.selectedPet];
-    const mgPet = { ...pet, pose: 'walk', facing: 1, bob: state.time * 4 };
-    drawFullBodyDog(ctx, mgPet, state.mg.x * w, h * 0.82, 1.9, state.time, true);
+    minigame.draw(ctx, w, h);
   } else {
     // 白いクッション（斜め上から見たふんわりクッションを中央奥寄りに配置）
     ctx.fillStyle = 'rgba(248, 242, 232, 0.94)';
@@ -1129,7 +1116,7 @@ canvas.addEventListener('pointerdown', (e) => {
   const ry = (e.clientY - rect.top) / rect.height;
 
   if (state.mode === 'minigame') {
-    state.mg.x = Math.max(0.1, Math.min(0.9, rx));
+    minigame.onPointerDown(rx, ry, state.w, state.h);
     return;
   }
 
@@ -1147,7 +1134,7 @@ canvas.addEventListener('pointerdown', (e) => {
 canvas.addEventListener('pointermove', (e) => {
   if (state.mode !== 'minigame' || e.buttons === 0) return;
   const rect = canvas.getBoundingClientRect();
-  state.mg.x = Math.max(0.1, Math.min(0.9, (e.clientX - rect.left) / rect.width));
+  minigame.onPointerMove((e.clientX - rect.left) / rect.width);
 });
 
 // 3匹ステータスカード（タップでメイン選択）
@@ -1171,9 +1158,10 @@ document.querySelectorAll('.care-btn').forEach((btn, idx) => {
 // PCキーボードでもミニゲーム操作可能
 window.addEventListener('keydown', (e) => {
   if (state.mode !== 'minigame') return;
-  if (e.code === 'ArrowLeft') state.mg.x = Math.max(0.1, state.mg.x - 0.12);
-  if (e.code === 'ArrowRight') state.mg.x = Math.min(0.9, state.mg.x + 0.12);
+  minigame.onKeyDown(e.code);
 });
+
+document.getElementById('btn-mg-quit').addEventListener('click', () => minigame.stop(true));
 
 document.getElementById('btn-modal-close').addEventListener('click', closeModal);
 document.getElementById('btn-sound').addEventListener('click', () => {
