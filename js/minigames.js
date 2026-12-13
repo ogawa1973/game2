@@ -70,7 +70,7 @@ const TSUM_META = [
 
 const BOMB_STYLES = {
   normal: { bg: '#ffbe0b', emoji: '🐾', label: 'ノーマルボム' },
-  time: { bg: '#4cc9f0', emoji: '⏱️', label: 'タイムボム(+3秒)' },
+  time: { bg: '#4cc9f0', emoji: '💥', label: 'ビッグボム(広範囲)' },
   score: { bg: '#ff5d8f', emoji: '🌟', label: 'スコアボム(2倍)' },
   rainbow: { bg: '#a78bfa', emoji: '🌈', label: 'レインボーボム(全消し)' },
 };
@@ -171,8 +171,7 @@ export class MinigameManager {
     else if (this.gameId === 'tsum') left = `🐾 ${this.tsum.combo}コンボ`;
     else if (this.gameId === 'jigsaw') left = `🧩 ${this.jigsaw.solvedCount}枚`;
     const best = Math.max(this.bestScores[this.gameId] || 0, this.score);
-    const timeText = this.gameId === 'tetris' ? '∞' : Math.max(0, Math.ceil(this.timeLeft));
-    return { left, score: this.score, best, time: timeText };
+    return { left, score: this.score, best, time: 'じっくり' };
   }
 
   /* ==================== スペシャルボタン状態 ==================== */
@@ -484,10 +483,10 @@ export class MinigameManager {
       this.showMiniBanner('🌈 レインボーボム！同種ぜんぶ消去!!');
       this.clearTsumList(victims, w, h, false, 1.5);
     } else {
-      const victims = this.tsum.items.filter((t) => t.id === bomb.id || Math.hypot(t.x - bomb.x, t.y - bomb.y) <= bomb.r * 4.3);
+      const blastMult = bt === 'time' ? 6.2 : 4.3;
+      const victims = this.tsum.items.filter((t) => t.id === bomb.id || Math.hypot(t.x - bomb.x, t.y - bomb.y) <= bomb.r * blastMult);
       if (bt === 'time') {
-        this.timeLeft += 3;
-        this.showMiniBanner('⏱️ タイムボム！ +3秒');
+        this.showMiniBanner('💥 ビッグボム！超広範囲消去!!');
       } else if (bt === 'score') {
         this.showMiniBanner('🌟 スコアボム！ スコア2倍!!');
       }
@@ -513,9 +512,8 @@ export class MinigameManager {
       this.jigsaw.solvedCount += 1;
       this.jigsaw.hintsLeft = Math.min(5, this.jigsaw.hintsLeft + 1);
       this.score += 250;
-      this.timeLeft += 15;
       tamaSound.levelUp();
-      this.showMiniBanner('🎉 パズル完成！ +15秒＆💡ヒント+1');
+      this.showMiniBanner('🎉 パズル完成！ 💡ヒント+1');
       this.cb.spawnHearts(w / 2, h / 2, 12, '🎉');
       setTimeout(() => {
         if (!this.active || this.gameId !== 'jigsaw') return;
@@ -533,13 +531,7 @@ export class MinigameManager {
     if (this.jigsaw && this.jigsaw.previewTimer > 0) {
       this.jigsaw.previewTimer = Math.max(0, this.jigsaw.previewTimer - dt);
     }
-    if (this.gameId !== 'tetris') {
-      this.timeLeft -= dt;
-      if (this.timeLeft <= 0) {
-        this.stop(false);
-        return;
-      }
-    }
+    // 3ゲームとも時間無制限でじっくり遊べる！（おわるボタンでいつでも終了＆報酬獲得）
 
     if (this.gameId === 'tetris') {
       if (this.tetris.slowTimer > 0) this.tetris.slowTimer = Math.max(0, this.tetris.slowTimer - dt);

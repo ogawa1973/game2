@@ -645,8 +645,9 @@ function finishMinigame({ gameId, score, isNewBest, aborted }) {
   document.getElementById('care-icons').classList.remove('hidden');
   resizeCanvas();
 
-  if (aborted) {
-    setMsg(isNewBest ? `🏆 ハイスコア更新（${score.toLocaleString()}点）！お部屋にもどったよ♪` : 'お部屋にもどったよ♪');
+  // スコア0で即やめた場合だけ静かに戻る
+  if (aborted && score <= 0) {
+    setMsg('お部屋にもどったよ♪');
     return;
   }
 
@@ -721,7 +722,6 @@ function update(dt) {
     document.getElementById('mg-left').textContent = hud.left;
     document.getElementById('mg-score').textContent = hud.score;
     document.getElementById('mg-best').textContent = hud.best;
-    document.getElementById('mg-time').textContent = hud.time;
     if (Math.floor(state.time * 4) !== Math.floor((state.time - dt) * 4)) {
       renderMgSpecialBar();
     }
