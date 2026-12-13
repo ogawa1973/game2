@@ -140,7 +140,7 @@ export class MinigameManager {
   stop(aborted = false) {
     if (!this.active) return;
     this.active = false;
-    const isNewBest = !aborted && this.saveBest(this.gameId, this.score);
+    const isNewBest = this.score > 0 && this.saveBest(this.gameId, this.score);
     const res = { gameId: this.gameId, score: this.score, isNewBest, aborted };
     this.gameId = null;
     this.cb.onFinish(res);
@@ -150,8 +150,9 @@ export class MinigameManager {
     let left = '🎮';
     if (this.gameId === 'tetris') left = `🧱 ${this.tetris.lines}ライン`;
     else if (this.gameId === 'tsum') left = `🐾 ${this.tsum.combo}コンボ`;
-    else if (this.gameId === 'jigsaw') left = `🧩 ${this.jigsaw.solvedCount}枚クリア`;
-    return { left, score: this.score, time: Math.max(0, Math.ceil(this.timeLeft)) };
+    else if (this.gameId === 'jigsaw') left = `🧩 ${this.jigsaw.solvedCount}枚`;
+    const best = Math.max(this.bestScores[this.gameId] || 0, this.score);
+    return { left, score: this.score, best, time: Math.max(0, Math.ceil(this.timeLeft)) };
   }
 
   /* ==================== 1. テトリス ==================== */

@@ -516,6 +516,32 @@ function openAlbumModal() {
   };
   rows.push(snapBtn);
 
+  const hsHead = document.createElement('div');
+  hsHead.style.fontSize = '12px';
+  hsHead.style.fontWeight = '900';
+  hsHead.style.color = '#b45309';
+  hsHead.style.marginTop = '4px';
+  hsHead.textContent = '🏆 ミニゲーム ハイスコア';
+  rows.push(hsHead);
+
+  const hsWrap = document.createElement('div');
+  hsWrap.style.display = 'grid';
+  hsWrap.style.gridTemplateColumns = 'repeat(3, 1fr)';
+  hsWrap.style.gap = '6px';
+  MINIGAME_LIST.forEach((g) => {
+    const box = document.createElement('div');
+    box.style.background = '#fff9ec';
+    box.style.border = '1.5px solid #f4d399';
+    box.style.borderRadius = '10px';
+    box.style.padding = '6px 4px';
+    box.style.textAlign = 'center';
+    box.style.fontSize = '11px';
+    const best = minigame.bestScores[g.id] || 0;
+    box.innerHTML = `<div>${g.emoji} ${g.name}</div><strong style="color:#b45309;font-size:13px">${best.toLocaleString()}</strong>`;
+    hsWrap.appendChild(box);
+  });
+  rows.push(hsWrap);
+
   const head = document.createElement('div');
   head.style.fontSize = '12px';
   head.style.fontWeight = '900';
@@ -561,7 +587,7 @@ function openMinigameMenu() {
         <strong>${g.name}</strong>
         <small>${g.desc}</small>
       </div>
-      <span class="row-price">🏆${best}</span>
+      <span class="row-price">🏆${best.toLocaleString()}</span>
     `;
     btn.onclick = () => {
       closeModal();
@@ -586,7 +612,7 @@ function finishMinigame({ score, isNewBest, aborted }) {
   document.getElementById('minigame-hud').classList.add('hidden');
   document.getElementById('tetris-pad').classList.add('hidden');
   if (aborted) {
-    setMsg('お部屋にもどったよ♪');
+    setMsg(isNewBest ? `🏆 ハイスコア更新（${score.toLocaleString()}点）！お部屋にもどったよ♪` : 'お部屋にもどったよ♪');
     return;
   }
   const reward = Math.max(15, Math.round(score * 0.25));
@@ -634,6 +660,7 @@ function update(dt) {
     const hud = minigame.getHudText();
     document.getElementById('mg-left').textContent = hud.left;
     document.getElementById('mg-score').textContent = hud.score;
+    document.getElementById('mg-best').textContent = hud.best;
     document.getElementById('mg-time').textContent = hud.time;
   } else {
     // 通常のお部屋シミュレーション（斜め上視点・重なり回避・2匹/3匹じゃれあい）
