@@ -14,7 +14,7 @@ export const MINIGAME_LIST = [
     id: 'tetris',
     emoji: '🧱',
     name: 'テトリス',
-    desc: '💣爆破・⏱️+10秒・🌟ボーナスブロック＆緊急ボム付き！',
+    desc: '時間無制限！💣爆破・❄️スロー・🌟ボーナス＆下3段爆破付き',
   },
   {
     id: 'tsum',
@@ -120,13 +120,14 @@ export class MinigameManager {
     this.bannerTimer = 0;
 
     if (gameId === 'tetris') {
-      this.timeLeft = 90;
+      this.timeLeft = 9999; // テトリスは時間無制限（エンドレス！）
       this.tetris = {
-        grid: Array.from({ length: T_ROWS }, () => Array(T_COLS).fill(null)), // null or { type, item }
+        grid: Array.from({ length: T_ROWS }, () => Array(T_COLS).fill(null)),
         bag: [],
         current: null,
         lines: 0,
         dropTimer: 0,
+        slowTimer: 0,
         bombsLeft: 2,
       };
       this.spawnTetrisPiece();
@@ -170,7 +171,8 @@ export class MinigameManager {
     else if (this.gameId === 'tsum') left = `🐾 ${this.tsum.combo}コンボ`;
     else if (this.gameId === 'jigsaw') left = `🧩 ${this.jigsaw.solvedCount}枚`;
     const best = Math.max(this.bestScores[this.gameId] || 0, this.score);
-    return { left, score: this.score, best, time: Math.max(0, Math.ceil(this.timeLeft)) };
+    const timeText = this.gameId === 'tetris' ? '∞' : Math.max(0, Math.ceil(this.timeLeft));
+    return { left, score: this.score, best, time: timeText };
   }
 
   /* ==================== スペシャルボタン状態 ==================== */
@@ -357,8 +359,8 @@ export class MinigameManager {
         this.score += 150;
         this.showMiniBanner('💣 ボム連鎖！2段爆破!!');
       } else if (triggeredTime) {
-        this.timeLeft += 10;
-        this.showMiniBanner('⏱️ タイムボーナス +10秒！');
+        t.slowTimer = 8;
+        this.showMiniBanner('❄️ スロー発動！8秒間ゆっくり落下');
       } else if (triggeredStar) {
         this.score += 300;
         this.showMiniBanner('🌟 スターボーナス +300点！');
@@ -527,19 +529,23 @@ export class MinigameManager {
   update(dt, w, h) {
     if (!this.active) return;
     this.time += dt;
-    this.timeLeft -= dt;
     if (this.bannerTimer > 0) this.bannerTimer = Math.max(0, this.bannerTimer - dt);
     if (this.jigsaw && this.jigsaw.previewTimer > 0) {
       this.jigsaw.previewTimer = Math.max(0, this.jigsaw.previewTimer - dt);
     }
-    if (this.timeLeft <= 0) {
-      this.stop(false);
-      return;
+    if (this.gameId !== 'tetris') {
+      this.timeLeft -= dt;
+      if (this.timeLeft <= 0) {
+        this.stop(false);
+        return;
+      }
     }
 
     if (this.gameId === 'tetris') {
+      if (this.tetris.slowTimer > 0) this.tetris.slowTimer = Math.max(0, this.tetris.slowTimer - dt);
       this.tetris.dropTimer += dt;
-      const interval = Math.max(0.18, 0.7 - this.tetris.lines * 0.03);
+      const baseInterval = Math.max(0.18, 0.72 - this.tetris.lines * 0.025);
+      const interval = this.tetris.slowTimer > 0 ? baseInterval * 1.9 : baseInterval;
       if (this.tetris.dropTimer >= interval) {
         this.tetris.dropTimer = 0;
         this.tetrisAction('down');
@@ -668,7 +674,7 @@ export class MinigameManager {
       ctx.lineWidth = 2;
       ctx.strokeRect(ox, oy, bw, bh);
 
-      const itemIcons = { bomb: '💣', time: '⏱️', star: '🌟' };
+      const itemIcons = { bomb: '💣', time: '❄️', star: '🌟' };
       const drawCell = (gx, gy, color, alpha = 1, item = null) => {
         ctx.save();
         ctx.globalAlpha = alpha;

@@ -575,6 +575,24 @@ function openAlbumModal() {
 }
 
 /* ==================== ミニゲーム選択＆終了処理 ==================== */
+function startMinigameById(gameId) {
+  state.mode = 'minigame';
+  document.getElementById('visitor-toast').classList.add('hidden');
+  document.getElementById('care-icons').classList.add('hidden');
+  document.getElementById('minigame-hud').classList.remove('hidden');
+  document.getElementById('tetris-pad').classList.toggle('hidden', gameId !== 'tetris');
+  document.getElementById('mg-special-bar').classList.remove('hidden');
+  resizeCanvas();
+  minigame.start(gameId, state.w, state.h);
+  renderMgSpecialBar();
+  const tips = {
+    tetris: '時間無制限！ボタン・スワイプ・キーで操作しよう！',
+    tsum: '同じツムを3個以上なぞって消そう！6個以上でボム出現！',
+    jigsaw: 'ピースを2つタップして入れ替え！正しい位置は緑枠になるよ！',
+  };
+  setMsg(tips[gameId] || '');
+}
+
 function openMinigameMenu() {
   openModal('🎮 あそぶ（ミニゲームをえらぶ）', MINIGAME_LIST.map((g) => {
     const best = minigame.bestScores[g.id] || 0;
@@ -591,21 +609,7 @@ function openMinigameMenu() {
     `;
     btn.onclick = () => {
       closeModal();
-      state.mode = 'minigame';
-      document.getElementById('visitor-toast').classList.add('hidden');
-      document.getElementById('care-icons').classList.add('hidden');
-      document.getElementById('minigame-hud').classList.remove('hidden');
-      document.getElementById('tetris-pad').classList.toggle('hidden', g.id !== 'tetris');
-      document.getElementById('mg-special-bar').classList.remove('hidden');
-      resizeCanvas();
-      minigame.start(g.id, state.w, state.h);
-      renderMgSpecialBar();
-      const tips = {
-        tetris: '下のボタン・スワイプ・矢印キーで操作！ラインを消してコインゲット！',
-        tsum: '同じツムを3個以上なぞって消そう！6個以上で🐾ボムが出現！',
-        jigsaw: 'ピースを2つタップして入れ替え！正しい位置は緑枠になるよ！',
-      };
-      setMsg(tips[g.id] || '');
+      startMinigameById(g.id);
     };
     return btn;
   }));
@@ -633,17 +637,19 @@ function renderMgSpecialBar() {
   });
 }
 
-function finishMinigame({ score, isNewBest, aborted }) {
+function finishMinigame({ gameId, score, isNewBest, aborted }) {
   state.mode = 'room';
   document.getElementById('minigame-hud').classList.add('hidden');
   document.getElementById('tetris-pad').classList.add('hidden');
   document.getElementById('mg-special-bar').classList.add('hidden');
   document.getElementById('care-icons').classList.remove('hidden');
   resizeCanvas();
+
   if (aborted) {
     setMsg(isNewBest ? `🏆 ハイスコア更新（${score.toLocaleString()}点）！お部屋にもどったよ♪` : 'お部屋にもどったよ♪');
     return;
   }
+
   const reward = Math.max(15, Math.round(score * 0.25));
   state.coins += reward;
   const pet = state.pets[state.selectedPet];
@@ -653,9 +659,34 @@ function finishMinigame({ score, isNewBest, aborted }) {
   gainBond(pet, Math.min(45, 16 + Math.floor(score / 80)));
   tamaSound.levelUp();
   const bestTag = isNewBest ? ' 🏆新記録!!' : '';
-  setMsg(`🎮 終了！スコア ${score}点${bestTag}（+🪙${reward} ゲット！）`);
+  setMsg(`🎮 終了！スコア ${score.toLocaleString()}点${bestTag}（+🪙${reward} ゲット！）`);
   syncHUD();
   saveState();
+
+  // 急に切り替わらず、結果モーダルを表示（「もういちど」or「お部屋にもどる」）
+  const gInfo = MINIGAME_LIST.find((g) => g.id === gameId);
+  const summary = document.createElement('div');
+  summary.style.textAlign = 'center';
+  summary.style.padding = '8px 4px';
+  summary.innerHTML = `
+    <div style="font-size:28px;font-weight:900;color:#ff5d8f">${score.toLocaleString()} 点</div>
+    <div style="font-size:12px;color:#7c6650;margin-top:4px">${isNewBest ? '🎉 ハイスコア更新!! ' : ''}ごほうび +🪙${reward}</div>
+  `;
+  const retryBtn = document.createElement('button');
+  retryBtn.type = 'button';
+  retryBtn.className = 'menu-row';
+  retryBtn.innerHTML = `<span class="row-emoji">↺</span><div class="row-info"><strong>もういちど遊ぶ</strong><small>${gInfo ? gInfo.name : 'ミニゲーム'}</small></div>`;
+  retryBtn.onclick = () => {
+    closeModal();
+    startMinigameById(gameId);
+  };
+  const backBtn = document.createElement('button');
+  backBtn.type = 'button';
+  backBtn.className = 'menu-row';
+  backBtn.innerHTML = `<span class="row-emoji">🏠</span><div class="row-info"><strong>お部屋にもどる</strong><small>3匹のところへ帰る</small></div>`;
+  backBtn.onclick = closeModal;
+
+  openModal(`${gInfo ? gInfo.emoji + ' ' + gInfo.name : 'ゲーム'} 終了！`, [summary, retryBtn, backBtn]);
 }
 
 /* ==================== モーダル ==================== */
