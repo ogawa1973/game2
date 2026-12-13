@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>てとらびふう ポケット | たまごっち風わんこ育成</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="room-bg">
+    <!-- たまごっち風ポケット本体 -->
+    <div class="tama-device">
+      <div class="tama-top-deco">
+        <span class="tama-brand">🌺 てとらびふう ポケット 🐾</span>
+        <button id="btn-sound" type="button" class="sound-pill" title="サウンド切替">🔇</button>
+      </div>
+
+      <!-- 本体ベゼル（液晶フレーム） -->
+      <div class="tama-bezel">
+        <!-- スッキリ上部バー（時計とコインのみ） -->
+        <div class="lcd-top-bar">
+          <span class="lcd-sub-title" id="hud-clock">☀️ DAY 1 · 12:00</span>
+          <div class="coin-tag">🪙 <span id="hud-coins">100</span></div>
+        </div>
+
+        <!-- メイン正方形液晶キャンバス（おうち＆ミニゲーム） -->
+        <div class="lcd-screen-wrap">
+          <canvas id="tama-canvas"></canvas>
+
+          <!-- 家族来客ポップアップ -->
+          <div id="visitor-toast" class="visitor-toast hidden">
+            <img id="visitor-img" src="assets/p2.jpg" alt="かぞく" />
+            <div class="visitor-body">
+              <strong id="visitor-name">おとうさん</strong>
+              <span id="visitor-msg">遊びに来たよ！</span>
+            </div>
+          </div>
+
+          <!-- ミニゲーム終了オーバーレイ -->
+          <div id="minigame-hud" class="minigame-hud hidden">
+            <span>おやつキャッチ！</span>
+            <span>スコア: <strong id="mg-score">0</strong></span>
+            <span>残り: <strong id="mg-time">20</strong>秒</span>
+          </div>
+        </div>
+
+        <!-- ひとことメッセージ欄 -->
+        <div id="status-msg" class="lcd-msg">
+          てとら・らびぃ・ふうかがお部屋でのんびりしてるよ♪ タップでなでなで！
+        </div>
+
+        <!-- 6つのお世話アイコン -->
+        <div class="care-icons" id="care-icons">
+          <button type="button" class="care-btn" data-action="feed"><span>🍖</span><small>ごはん</small></button>
+          <button type="button" class="care-btn" data-action="clean"><span>🧻</span><small>そうじ</small></button>
+          <button type="button" class="care-btn" data-action="pet"><span>✋</span><small>なでる</small></button>
+          <button type="button" class="care-btn" data-action="play"><span>🎮</span><small>あそぶ</small></button>
+          <button type="button" class="care-btn" data-action="family"><span>👨‍👩‍👧‍👦</span><small>かぞく</small></button>
+          <button type="button" class="care-btn" data-action="album"><span>📖</span><small>きろく</small></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- サブモーダル（ごはん選択 / 7人の家族を呼ぶ / アルバム） -->
+    <div id="modal" class="modal hidden">
+      <div class="modal-card">
+        <div class="modal-head">
+          <h3 id="modal-title">メニュー</h3>
+          <button id="btn-modal-close" type="button" class="close-btn">✕</button>
+        </div>
+        <div id="modal-body" class="modal-body"></div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="js/tamagotchi.js"></script>
+</body>
+</html>

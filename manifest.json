@@ -1,0 +1,17 @@
+{
+  "name": "てとらびふう ポケット（たまごっち風育成）",
+  "short_name": "てとらびふう",
+  "description": "てとら・らびぃ・ふうかをお世話して、7人の家族と過ごすたまごっち風育成ゲーム",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#fde2e4",
+  "theme_color": "#ff8fab",
+  "icons": [
+    {
+      "src": "assets/tetora.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg"
+    }
+  ]
+}
