@@ -2,9 +2,9 @@
  * てとらびふう ポケット - たまごっち風育成＆7人家族イベント＆ミニゲーム
  */
 
-import { tamaSound } from './sound.js';
-import { drawFullBodyDog, getGrowthStage } from './dogSprites.js';
-import { MinigameManager, MINIGAME_LIST } from './minigames.js';
+import { tamaSound } from './sound.js?v=20261214';
+import { drawFullBodyDog, getGrowthStage } from './dogSprites.js?v=20261214';
+import { MinigameManager, MINIGAME_LIST } from './minigames.js?v=20261214';
 
 const SAVE_KEY = 'tetorabifu_tama_save_v1';
 
