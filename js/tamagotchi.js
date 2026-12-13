@@ -595,7 +595,9 @@ function openMinigameMenu() {
       document.getElementById('visitor-toast').classList.add('hidden');
       document.getElementById('minigame-hud').classList.remove('hidden');
       document.getElementById('tetris-pad').classList.toggle('hidden', g.id !== 'tetris');
+      document.getElementById('mg-special-bar').classList.remove('hidden');
       minigame.start(g.id, state.w, state.h);
+      renderMgSpecialBar();
       const tips = {
         tetris: '下のボタン・スワイプ・矢印キーで操作！ラインを消してコインゲット！',
         tsum: '同じツムを3個以上なぞって消そう！6個以上で🐾ボムが出現！',
@@ -607,10 +609,33 @@ function openMinigameMenu() {
   }));
 }
 
+function renderMgSpecialBar() {
+  const bar = document.getElementById('mg-special-bar');
+  if (state.mode !== 'minigame') {
+    bar.classList.add('hidden');
+    return;
+  }
+  const btns = minigame.getSpecialButtons();
+  bar.innerHTML = '';
+  btns.forEach((b) => {
+    const el = document.createElement('button');
+    el.type = 'button';
+    el.className = `mg-sp-btn ${b.ready ? 'ready' : ''}`;
+    el.disabled = b.disabled;
+    el.textContent = b.label;
+    el.onclick = () => {
+      minigame.triggerSpecial(b.id, state.w, state.h);
+      renderMgSpecialBar();
+    };
+    bar.appendChild(el);
+  });
+}
+
 function finishMinigame({ score, isNewBest, aborted }) {
   state.mode = 'room';
   document.getElementById('minigame-hud').classList.add('hidden');
   document.getElementById('tetris-pad').classList.add('hidden');
+  document.getElementById('mg-special-bar').classList.add('hidden');
   if (aborted) {
     setMsg(isNewBest ? `🏆 ハイスコア更新（${score.toLocaleString()}点）！お部屋にもどったよ♪` : 'お部屋にもどったよ♪');
     return;
@@ -662,6 +687,9 @@ function update(dt) {
     document.getElementById('mg-score').textContent = hud.score;
     document.getElementById('mg-best').textContent = hud.best;
     document.getElementById('mg-time').textContent = hud.time;
+    if (Math.floor(state.time * 4) !== Math.floor((state.time - dt) * 4)) {
+      renderMgSpecialBar();
+    }
   } else {
     // 通常のお部屋シミュレーション（斜め上視点・重なり回避・2匹/3匹じゃれあい）
     const phase = getTimePhase();

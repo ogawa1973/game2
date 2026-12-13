@@ -270,6 +270,35 @@ html, body {
   cursor: pointer;
 }
 
+/* ミニゲーム用スペシャルアイテムバー */
+.mg-special-bar {
+  display: flex;
+  gap: 6px;
+}
+
+.mg-sp-btn {
+  flex: 1;
+  padding: 7px 8px;
+  border-radius: 10px;
+  border: 2px solid #e2c8b0;
+  background: #fffdf8;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.mg-sp-btn.ready {
+  background: linear-gradient(135deg, #ffbe0b, #ff5d8f);
+  color: #fff;
+  border-color: #fff;
+}
+
+.mg-sp-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
 /* テトリス専用ミニ操作バー */
 .tetris-pad {
   display: grid;

@@ -1,8 +1,8 @@
 /**
- * てとらびふう ポケット - 本格パズルミニゲーム3種
- * 1. テトリス (tetris): 7-Bag・ゴースト・ライン消去・スマホボタン＆スワイプ＆キーボード対応
- * 2. つむつむ (tsum): 物理落下＆なぞり消し・6個以上ボム・コンボスコア
- * 3. ジグソーパズル (jigsaw): 3匹＆思い出画像の3x3ピース入れ替えパズル（完成で次へ！）
+ * てとらびふう ポケット - スペシャルアイテム搭載 本格パズル3種
+ * 1. テトリス: ボムブロック💣・タイムブロック⏱️・スター🌟・下3段爆破スペシャル
+ * 2. ツムツム: 4種ボム（🐾ノーマル / ⏱️タイム+3秒 / 🌟スコア2倍 / 🌈同種全消し）＋シャッフル＆大消去スキル
+ * 3. ジグソーパズル: 💡自動はめ込みヒント・👀完成図プレビュー・完成時+15秒ボーナス
  */
 
 import { tamaSound } from './sound.js';
@@ -14,19 +14,19 @@ export const MINIGAME_LIST = [
     id: 'tetris',
     emoji: '🧱',
     name: 'テトリス',
-    desc: 'ブロックをそろえて消そう！ボタン・スワイプ・キー対応',
+    desc: '💣爆破・⏱️+10秒・🌟ボーナスブロック＆緊急ボム付き！',
   },
   {
     id: 'tsum',
     emoji: '🐾',
     name: 'ツムツム',
-    desc: '3匹のツムを3個以上なぞって消そう！6個でボム出現',
+    desc: '4種のボム（🐾⏱️🌟🌈）＆シャッフル＆大消去スキル！',
   },
   {
     id: 'jigsaw',
     emoji: '🧩',
     name: 'ジグソーパズル',
-    desc: 'ピースを2つタップして入れ替え！3匹の絵を完成させよう',
+    desc: '💡自動はめ込み＆👀お手本プレビューで楽しく完成！',
   },
 ];
 
@@ -47,7 +47,6 @@ const T_COLORS = {
   S: '#4ade80', T: '#c084fc', Z: '#fb7185',
 };
 
-// ツムツム＆ジグソー用画像
 const TSUM_IMGS = ['assets/tetora.jpg', 'assets/rabi.jpg', 'assets/fuka.jpg'].map((src) => {
   const im = new Image(); im.src = src; return im;
 });
@@ -69,9 +68,16 @@ const TSUM_META = [
   { ring: '#4cc9f0', bg: '#dff7ff', sym: '🦴' },
 ];
 
+const BOMB_STYLES = {
+  normal: { bg: '#ffbe0b', emoji: '🐾', label: 'ノーマルボム' },
+  time: { bg: '#4cc9f0', emoji: '⏱️', label: 'タイムボム(+3秒)' },
+  score: { bg: '#ff5d8f', emoji: '🌟', label: 'スコアボム(2倍)' },
+  rainbow: { bg: '#a78bfa', emoji: '🌈', label: 'レインボーボム(全消し)' },
+};
+
 export class MinigameManager {
   constructor(callbacks) {
-    this.cb = callbacks; // { spawnHearts, onFinish }
+    this.cb = callbacks; // { spawnHearts, onFinish, setMsg }
     this.active = false;
     this.gameId = null;
     this.score = 0;
@@ -83,6 +89,8 @@ export class MinigameManager {
     this.tsum = null;
     this.jigsaw = null;
     this.touchStart = null;
+    this.bannerText = '';
+    this.bannerTimer = 0;
   }
 
   loadBest() {
@@ -98,21 +106,28 @@ export class MinigameManager {
     return false;
   }
 
+  showMiniBanner(text) {
+    this.bannerText = text;
+    this.bannerTimer = 1.2;
+  }
+
   start(gameId, w = 360, h = 360) {
     this.active = true;
     this.gameId = gameId;
     this.score = 0;
     this.time = 0;
     this.touchStart = null;
+    this.bannerTimer = 0;
 
     if (gameId === 'tetris') {
       this.timeLeft = 90;
       this.tetris = {
-        grid: Array.from({ length: T_ROWS }, () => Array(T_COLS).fill(null)),
+        grid: Array.from({ length: T_ROWS }, () => Array(T_COLS).fill(null)), // null or { type, item }
         bag: [],
         current: null,
         lines: 0,
         dropTimer: 0,
+        bombsLeft: 2,
       };
       this.spawnTetrisPiece();
     } else if (gameId === 'tsum') {
@@ -122,6 +137,7 @@ export class MinigameManager {
         chain: [],
         dragging: false,
         combo: 0,
+        skillGauge: 0, // 0..15 で満タン！
         nextId: 1,
       };
       this.refillTsums(w, h);
@@ -132,6 +148,8 @@ export class MinigameManager {
         solvedCount: 0,
         selected: -1,
         tiles: [],
+        hintsLeft: 3,
+        previewTimer: 0,
       };
       this.shuffleJigsaw();
     }
@@ -155,6 +173,78 @@ export class MinigameManager {
     return { left, score: this.score, best, time: Math.max(0, Math.ceil(this.timeLeft)) };
   }
 
+  /* ==================== スペシャルボタン状態 ==================== */
+  getSpecialButtons() {
+    if (!this.active) return [];
+    if (this.gameId === 'tetris') {
+      return [
+        { id: 'tetris_bomb', label: `💥 下3段爆破 (${this.tetris.bombsLeft})`, disabled: this.tetris.bombsLeft <= 0, ready: this.tetris.bombsLeft > 0 },
+      ];
+    }
+    if (this.gameId === 'tsum') {
+      const ready = this.tsum.skillGauge >= 15;
+      return [
+        { id: 'tsum_shuffle', label: '🌀 まぜる', disabled: false, ready: false },
+        { id: 'tsum_skill', label: ready ? '✨ 大消去スキル発動!' : `✨ スキル ${this.tsum.skillGauge}/15`, disabled: !ready, ready },
+      ];
+    }
+    if (this.gameId === 'jigsaw') {
+      return [
+        { id: 'jigsaw_hint', label: `💡 自動はめ込み (${this.jigsaw.hintsLeft})`, disabled: this.jigsaw.hintsLeft <= 0, ready: this.jigsaw.hintsLeft > 0 },
+        { id: 'jigsaw_peek', label: '👀 お手本を見る', disabled: false, ready: false },
+      ];
+    }
+    return [];
+  }
+
+  triggerSpecial(spId, w, h) {
+    if (!this.active) return;
+
+    if (spId === 'tetris_bomb' && this.tetris.bombsLeft > 0) {
+      this.tetris.bombsLeft--;
+      // 下3段をまるごと吹き飛ばす！
+      for (let i = 0; i < 3; i++) {
+        this.tetris.grid.pop();
+        this.tetris.grid.unshift(Array(T_COLS).fill(null));
+      }
+      this.score += 180;
+      tamaSound.levelUp();
+      this.showMiniBanner('💥 下3段を吹き飛ばした!!');
+      this.cb.spawnHearts(w / 2, h * 0.78, 10, '💥');
+    } else if (spId === 'tsum_shuffle') {
+      tamaSound.select();
+      this.tsum.items.forEach((t) => {
+        t.vx += (Math.random() - 0.5) * 14;
+        t.vy -= 7 + Math.random() * 6;
+      });
+      this.showMiniBanner('🌀 シャッフル！');
+    } else if (spId === 'tsum_skill' && this.tsum.skillGauge >= 15) {
+      this.tsum.skillGauge = 0;
+      tamaSound.levelUp();
+      const cx = w / 2, cy = h * 0.58;
+      const blastR = Math.min(w, h) * 0.36;
+      const victims = this.tsum.items.filter((t) => !t.isBomb && Math.hypot(t.x - cx, t.y - cy) <= blastR);
+      this.showMiniBanner('✨ てとらびふう大消去!!');
+      this.clearTsumList(victims, w, h, false, 1.5);
+    } else if (spId === 'jigsaw_hint' && this.jigsaw.hintsLeft > 0) {
+      const wrongIdx = this.jigsaw.tiles.findIndex((v, i) => v !== i);
+      if (wrongIdx >= 0) {
+        this.jigsaw.hintsLeft--;
+        const targetVal = wrongIdx;
+        const currentPos = this.jigsaw.tiles.indexOf(targetVal);
+        [this.jigsaw.tiles[wrongIdx], this.jigsaw.tiles[currentPos]] = [this.jigsaw.tiles[currentPos], this.jigsaw.tiles[wrongIdx]];
+        this.jigsaw.selected = -1;
+        this.score += 30;
+        tamaSound.select();
+        this.showMiniBanner('💡 1ピース自動はめ込み！');
+        this.checkJigsawComplete(w, h);
+      }
+    } else if (spId === 'jigsaw_peek') {
+      this.jigsaw.previewTimer = 2.2;
+      tamaSound.beep();
+    }
+  }
+
   /* ==================== 1. テトリス ==================== */
   pullTetrisType() {
     const t = this.tetris;
@@ -172,7 +262,14 @@ export class MinigameManager {
   spawnTetrisPiece() {
     const type = this.pullTetrisType();
     const matrix = T_SHAPES[type].map((r) => [...r]);
-    this.tetris.current = { type, matrix, x: Math.floor((T_COLS - matrix[0].length) / 2), y: 0 };
+    // 30%の確率でスペシャルアイテム付きブロックが混ざる！
+    let item = null;
+    const r = Math.random();
+    if (r < 0.12) item = 'bomb';
+    else if (r < 0.22) item = 'time';
+    else if (r < 0.32) item = 'star';
+
+    this.tetris.current = { type, matrix, item, x: Math.floor((T_COLS - matrix[0].length) / 2), y: 0 };
     if (this.tetrisCollides(matrix, this.tetris.current.x, 0)) {
       this.stop(false);
     }
@@ -220,22 +317,50 @@ export class MinigameManager {
   lockTetrisPiece() {
     const t = this.tetris;
     const p = t.current;
+    let itemPlaced = false;
     for (let y = 0; y < p.matrix.length; y++) {
       for (let x = 0; x < p.matrix[y].length; x++) {
-        if (p.matrix[y][x] && p.y + y >= 0) t.grid[p.y + y][p.x + x] = p.type;
+        if (p.matrix[y][x] && p.y + y >= 0) {
+          const cellItem = !itemPlaced && p.item ? p.item : null;
+          if (cellItem) itemPlaced = true;
+          t.grid[p.y + y][p.x + x] = { type: p.type, item: cellItem };
+        }
       }
     }
+
     let cleared = 0;
+    let triggeredBomb = false;
+    let triggeredTime = false;
+    let triggeredStar = false;
+
     for (let y = T_ROWS - 1; y >= 0; y--) {
       if (t.grid[y].every((c) => c !== null)) {
+        t.grid[y].forEach((c) => {
+          if (c.item === 'bomb') triggeredBomb = true;
+          if (c.item === 'time') triggeredTime = true;
+          if (c.item === 'star') triggeredStar = true;
+        });
         t.grid.splice(y, 1);
         t.grid.unshift(Array(T_COLS).fill(null));
         cleared++; y++;
       }
     }
+
     if (cleared > 0) {
       t.lines += cleared;
       this.score += [0, 100, 260, 450, 750][cleared] || 750;
+      if (triggeredBomb) {
+        // 下からさらに2段爆破！
+        for (let i = 0; i < 2; i++) { t.grid.pop(); t.grid.unshift(Array(T_COLS).fill(null)); }
+        this.score += 150;
+        this.showMiniBanner('💣 ボム連鎖！2段爆破!!');
+      } else if (triggeredTime) {
+        this.timeLeft += 10;
+        this.showMiniBanner('⏱️ タイムボーナス +10秒！');
+      } else if (triggeredStar) {
+        this.score += 300;
+        this.showMiniBanner('🌟 スターボーナス +300点！');
+      }
       tamaSound.levelUp();
     }
     this.spawnTetrisPiece();
@@ -252,6 +377,7 @@ export class MinigameManager {
         id: ts.nextId++,
         type: Math.floor(Math.random() * TSUM_META.length),
         isBomb: false,
+        bombType: null,
         x: r + 8 + Math.random() * Math.max(40, w - (r + 8) * 2),
         y: -r - Math.random() * 140,
         vx: (Math.random() - 0.5) * 1.0,
@@ -268,15 +394,11 @@ export class MinigameManager {
 
     for (const t of items) {
       if (chainIds.has(t.id)) {
-        // なぞり中のツムが暴れて離れないよう安定させる
-        t.vx *= 0.2;
-        t.vy *= 0.2;
+        t.vx *= 0.2; t.vy *= 0.2;
       } else {
         t.vy += 0.45;
-        t.vx *= 0.96;
-        t.vy *= 0.96;
-        t.x += t.vx;
-        t.y += t.vy;
+        t.vx *= 0.96; t.vy *= 0.96;
+        t.x += t.vx; t.y += t.vy;
       }
       if (t.x < t.r + 4) { t.x = t.r + 4; t.vx = Math.abs(t.vx) * 0.25; }
       if (t.x > w - t.r - 4) { t.x = w - t.r - 4; t.vx = -Math.abs(t.vx) * 0.25; }
@@ -305,13 +427,12 @@ export class MinigameManager {
         }
       }
     }
-    // 画面外に大きくはみ出さないようガード
     for (const t of items) {
       if (t.y < topWall && t.vy < 0) t.vy = 0;
     }
   }
 
-  clearTsumList(list, w, h, allowBomb = true) {
+  clearTsumList(list, w, h, allowBomb = true, scoreMult = 1) {
     if (!list.length) return;
     const ids = new Set(list.map((t) => t.id));
     let ax = 0, ay = 0;
@@ -320,15 +441,54 @@ export class MinigameManager {
 
     this.tsum.items = this.tsum.items.filter((t) => !ids.has(t.id));
     this.tsum.combo++;
-    this.score += list.length * list.length * 15;
+    this.tsum.skillGauge = Math.min(15, this.tsum.skillGauge + list.length);
+    this.score += Math.round(list.length * list.length * 15 * scoreMult);
     tamaSound.catchGood();
 
+    // 6個以上で4種類のスペシャルボムを生成！
     if (allowBomb && list.length >= 6) {
       const r = list[0].r;
-      this.tsum.items.push({ id: this.tsum.nextId++, type: 0, isBomb: true, x: ax, y: ay, vx: 0, vy: 0, r: r * 1.08 });
+      let bombType = 'normal';
+      if (list.length >= 9 || Math.random() < 0.14) bombType = 'rainbow';
+      else if (list.length >= 8 || Math.random() < 0.35) bombType = 'score';
+      else if (list.length >= 7 || Math.random() < 0.45) bombType = 'time';
+
+      this.tsum.items.push({
+        id: this.tsum.nextId++,
+        type: 0,
+        isBomb: true,
+        bombType,
+        x: ax,
+        y: ay,
+        vx: 0,
+        vy: 0,
+        r: r * 1.1,
+      });
+      this.showMiniBanner(`${BOMB_STYLES[bombType].emoji} ${BOMB_STYLES[bombType].label}出現！`);
       tamaSound.levelUp();
     }
     this.refillTsums(w, h);
+  }
+
+  explodeTsumBomb(bomb, w, h) {
+    const bt = bomb.bombType || 'normal';
+    if (bt === 'rainbow') {
+      // ランダムな1種類のツムを盤面からぜんぶ消す！
+      const nonBombs = this.tsum.items.filter((t) => !t.isBomb);
+      const targetType = nonBombs.length ? nonBombs[Math.floor(Math.random() * nonBombs.length)].type : 0;
+      const victims = this.tsum.items.filter((t) => t.id === bomb.id || (!t.isBomb && t.type === targetType));
+      this.showMiniBanner('🌈 レインボーボム！同種ぜんぶ消去!!');
+      this.clearTsumList(victims, w, h, false, 1.5);
+    } else {
+      const victims = this.tsum.items.filter((t) => t.id === bomb.id || Math.hypot(t.x - bomb.x, t.y - bomb.y) <= bomb.r * 4.3);
+      if (bt === 'time') {
+        this.timeLeft += 3;
+        this.showMiniBanner('⏱️ タイムボム！ +3秒');
+      } else if (bt === 'score') {
+        this.showMiniBanner('🌟 スコアボム！ スコア2倍!!');
+      }
+      this.clearTsumList(victims, w, h, false, bt === 'score' ? 2 : 1);
+    }
   }
 
   /* ==================== 3. ジグソーパズル (3x3) ==================== */
@@ -344,11 +504,32 @@ export class MinigameManager {
     this.jigsaw.selected = -1;
   }
 
+  checkJigsawComplete(w, h) {
+    if (this.jigsaw.tiles.every((v, i) => v === i)) {
+      this.jigsaw.solvedCount += 1;
+      this.jigsaw.hintsLeft = Math.min(5, this.jigsaw.hintsLeft + 1);
+      this.score += 250;
+      this.timeLeft += 15;
+      tamaSound.levelUp();
+      this.showMiniBanner('🎉 パズル完成！ +15秒＆💡ヒント+1');
+      this.cb.spawnHearts(w / 2, h / 2, 12, '🎉');
+      setTimeout(() => {
+        if (!this.active || this.gameId !== 'jigsaw') return;
+        this.jigsaw.imgIdx = (this.jigsaw.imgIdx + 1) % JIGSAW_IMGS.length;
+        this.shuffleJigsaw();
+      }, 750);
+    }
+  }
+
   /* ==================== 共通更新・入力・描画 ==================== */
   update(dt, w, h) {
     if (!this.active) return;
     this.time += dt;
     this.timeLeft -= dt;
+    if (this.bannerTimer > 0) this.bannerTimer = Math.max(0, this.bannerTimer - dt);
+    if (this.jigsaw && this.jigsaw.previewTimer > 0) {
+      this.jigsaw.previewTimer = Math.max(0, this.jigsaw.previewTimer - dt);
+    }
     if (this.timeLeft <= 0) {
       this.stop(false);
       return;
@@ -376,8 +557,7 @@ export class MinigameManager {
       const hit = this.tsum.items.find((t) => Math.hypot(t.x - px, t.y - py) <= t.r + 6);
       if (!hit) return;
       if (hit.isBomb) {
-        const victims = this.tsum.items.filter((t) => t.id === hit.id || Math.hypot(t.x - hit.x, t.y - hit.y) <= hit.r * 4.2);
-        this.clearTsumList(victims, w, h, false);
+        this.explodeTsumBomb(hit, w, h);
         return;
       }
       this.tsum.dragging = true;
@@ -408,20 +588,7 @@ export class MinigameManager {
           this.score += 20;
           this.cb.spawnHearts(px, py, 3, '✨');
         }
-
-        // 完成チェック！
-        if (this.jigsaw.tiles.every((v, i) => v === i)) {
-          this.jigsaw.solvedCount += 1;
-          this.score += 250;
-          this.timeLeft += 15;
-          tamaSound.levelUp();
-          this.cb.spawnHearts(w / 2, h / 2, 12, '🎉');
-          setTimeout(() => {
-            if (!this.active || this.gameId !== 'jigsaw') return;
-            this.jigsaw.imgIdx = (this.jigsaw.imgIdx + 1) % JIGSAW_IMGS.length;
-            this.shuffleJigsaw();
-          }, 700);
-        }
+        this.checkJigsawComplete(w, h);
       }
     }
   }
@@ -498,19 +665,28 @@ export class MinigameManager {
       ctx.lineWidth = 2;
       ctx.strokeRect(ox, oy, bw, bh);
 
-      const drawCell = (gx, gy, color, alpha = 1) => {
+      const itemIcons = { bomb: '💣', time: '⏱️', star: '🌟' };
+      const drawCell = (gx, gy, color, alpha = 1, item = null) => {
         ctx.save();
         ctx.globalAlpha = alpha;
+        const cx = ox + gx * cell, cy = oy + gy * cell;
         ctx.fillStyle = color;
-        ctx.fillRect(ox + gx * cell + 1, oy + gy * cell + 1, cell - 2, cell - 2);
+        ctx.fillRect(cx + 1, cy + 1, cell - 2, cell - 2);
         ctx.fillStyle = 'rgba(255,255,255,0.25)';
-        ctx.fillRect(ox + gx * cell + 1, oy + gy * cell + 1, cell - 2, 3);
+        ctx.fillRect(cx + 1, cy + 1, cell - 2, 3);
+        if (item && itemIcons[item]) {
+          ctx.font = `${Math.max(10, Math.round(cell * 0.72))}px sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(itemIcons[item], cx + cell / 2, cy + cell / 2 + 1);
+        }
         ctx.restore();
       };
 
       for (let y = 0; y < T_ROWS; y++) {
         for (let x = 0; x < T_COLS; x++) {
-          if (this.tetris.grid[y][x]) drawCell(x, y, T_COLORS[this.tetris.grid[y][x]]);
+          const c = this.tetris.grid[y][x];
+          if (c) drawCell(x, y, T_COLORS[c.type], 1, c.item);
         }
       }
 
@@ -518,11 +694,14 @@ export class MinigameManager {
       if (p) {
         let gy = p.y;
         while (!this.tetrisCollides(p.matrix, p.x, gy + 1)) gy++;
+        let itemShown = false;
         for (let y = 0; y < p.matrix.length; y++) {
           for (let x = 0; x < p.matrix[y].length; x++) {
             if (!p.matrix[y][x]) continue;
+            const cellItem = !itemShown && p.item ? p.item : null;
+            if (cellItem) itemShown = true;
             drawCell(p.x + x, gy + y, T_COLORS[p.type], 0.22);
-            drawCell(p.x + x, p.y + y, T_COLORS[p.type], 1);
+            drawCell(p.x + x, p.y + y, T_COLORS[p.type], 1, cellItem);
           }
         }
       }
@@ -538,12 +717,13 @@ export class MinigameManager {
         if (ch) ctx.scale(1.12, 1.12);
 
         if (t.isBomb) {
-          ctx.fillStyle = '#ffbe0b';
+          const bs = BOMB_STYLES[t.bombType] || BOMB_STYLES.normal;
+          ctx.fillStyle = bs.bg;
           ctx.beginPath(); ctx.arc(0, 0, t.r, 0, Math.PI * 2); ctx.fill();
-          ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5; ctx.stroke();
-          ctx.font = `${Math.round(t.r)}px sans-serif`;
+          ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.8; ctx.stroke();
+          ctx.font = `${Math.round(t.r * 1.05)}px sans-serif`;
           ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-          ctx.fillText('🐾', 0, 2);
+          ctx.fillText(bs.emoji, 0, 2);
         } else {
           const m = TSUM_META[t.type];
           ctx.fillStyle = m.bg;
@@ -612,6 +792,31 @@ export class MinigameManager {
         ctx.lineWidth = isSel ? 4 : 2;
         ctx.strokeRect(dx + 1.5, dy + 1.5, cell - 3, cell - 3);
       }
+
+      // 👀 お手本プレビュー重ね表示
+      if (this.jigsaw.previewTimer > 0 && img && img.complete && img.naturalWidth > 0) {
+        ctx.save();
+        ctx.globalAlpha = 0.75;
+        ctx.drawImage(img, ox, oy, size, size);
+        ctx.restore();
+      }
+    }
+
+    // スペシャル発動バナー
+    if (this.bannerTimer > 0 && this.bannerText) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, this.bannerTimer * 1.4);
+      ctx.fillStyle = 'rgba(255, 93, 143, 0.92)';
+      const bw = Math.min(w - 24, 240);
+      ctx.beginPath();
+      ctx.roundRect((w - bw) / 2, h * 0.22 - 16, bw, 32, 16);
+      ctx.fill();
+      ctx.font = 'bold 13px sans-serif';
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(this.bannerText, w / 2, h * 0.22);
+      ctx.restore();
     }
   }
 }
